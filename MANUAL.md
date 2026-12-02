@@ -201,9 +201,10 @@ Aba **Devendo Histórico**: alunos que ficaram com um histórico em pendência (
 ### 4.10 Ano letivo: Calendário, Fechar, Reabrir, Migrar e Renovar
 
 - **Calendário do ano letivo:** exibe o PDF anexado pelo administrador (seção 4.13), na própria tela ou em nova aba.
-- **Fechar ano letivo:** escolha o ano e a turma, informe a **situação final** de todos os alunos e clique em **Fechar turma** — o fechamento é em lote e grava em tabela própria.
+- **Fechar ano letivo:** escolha o ano e a turma — as **situações finais já vêm preenchidas** — e clique em **Fechar turma**; o fechamento é em lote e grava em tabela própria.
   - *Ensino Fundamental (1º ao 9º):* Aprovado, Reprovado, Reprovado por frequência, Deixou de frequentar, Transferido.
   - *Educação Infantil (Grupos 1–3 e Pré 1–2):* Continuidade de estudos, Transferido, Deixou de frequentar.
+  - **Padrões:** o aluno **transferido** já aparece com **Transferido** e a combo fica **travada** (situação que não é escolha do usuário — a matrícula transferida não admite outra); os demais alunos começam em **Aprovado** (na Educação Infantil, que não tem essa opção, em **Continuidade de estudos**) e **podem mudar** à vontade. Um cabeçalho na tela explica os dois casos.
   - Se faltar alguma situação, o sistema lista os alunos faltantes e **não fecha**. Turma fechada **congela as matrículas** (não deixa matricular, transferir nem remover).
 - **Reabrir ano letivo:** escolha a turma fechada e confirme na janela de confirmação — as situações já registradas ficam **preservadas** e liberadas para alteração; ao fechar de novo pela tela de Fechar, elas são atualizadas.
 - **Regra do próximo ano:** enquanto houver turma aberta ou aluno sem situação final no ano anterior, **o sistema não deixa criar turmas no ano seguinte** nem virar o período na Administração (avisa quais turmas/alunos faltam).
@@ -425,7 +426,7 @@ historico-escolar/
 ├─ public/              # interface (index.html, js/app.js, css/styles.css)
 ├─ tests/
 │  ├─ smoke.test.js     # testes de API (86)
-│  └─ e2e/              # testes de interface Playwright (48, um arquivo por módulo)
+│  └─ e2e/              # testes de interface Playwright (49, um arquivo por módulo)
 ├─ instalador/          # script do instalador + atalhos .vbs
 ├─ data/                # BANCO (não versionar)
 └─ pdfs/                # PDFs dos alunos (não versionar)
@@ -435,7 +436,7 @@ historico-escolar/
 
 ```bat
 node --test tests/smoke.test.js   # testes de API (86)
-npx playwright test               # testes de interface (48; usa a porta 3100)
+npx playwright test               # testes de interface (49; usa a porta 3100)
 ```
 
 - Na primeira vez, instalar o navegador dos testes: `npx playwright install chromium`.

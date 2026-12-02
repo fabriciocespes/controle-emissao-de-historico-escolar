@@ -3,9 +3,12 @@ const { apiLogin, apiPost, apiDelete, acharItens } = require('./ajudas');
 
 const SIGLA_FECHA = 'ENC-01';
 const SIGLA_REABRE = 'ENC-02';
+const SIGLA_EI = 'ENC-EI-E2E';
 const NOME_A = 'Aluno Encerramento A E2E';
 const NOME_B = 'Aluno Encerramento B E2E';
 const NOME_C = 'Aluno Encerramento C E2E';
+const NOME_D = 'Aluno Encerramento D E2E';
+const NOME_E = 'Aluno Encerramento E E2E';
 
 // CPF novo e válido (dígitos verificadores calculados).
 function cpfNovo(base9) {
@@ -51,7 +54,7 @@ function alunoE2E(nome, cpf) {
   };
 }
 
-async function semearTurma(context, csrf, sigla, anoEscolaridade, alunos) {
+async function semearTurma(context, csrf, sigla, anoEscolaridade, alunos, sobrescrita = {}) {
   await apiPost(context, csrf, '/api/turmas', {
     ano_letivo: new Date().getFullYear(),
     matriz: 'Ensino Fundamental (Anos Iniciais)',
@@ -59,6 +62,7 @@ async function semearTurma(context, csrf, sigla, anoEscolaridade, alunos) {
     sigla,
     turno: 'Manhã',
     tipo_turma: 'NAI',
+    ...sobrescrita,
   });
   const turma = (await acharItens(context, '/api/turmas', sigla))[0];
   for (const { nome, cpf } of alunos) {
@@ -73,12 +77,12 @@ test.afterAll(async ({ browser }) => {
   const context = await browser.newContext();
   try {
     const csrf = await apiLogin(context);
-    for (const sigla of [SIGLA_FECHA, SIGLA_REABRE]) {
+    for (const sigla of [SIGLA_FECHA, SIGLA_REABRE, SIGLA_EI]) {
       for (const t of await acharItens(context, '/api/turmas', sigla)) {
         await apiDelete(context, csrf, `/api/turmas/${t.id}`);
       }
     }
-    for (const nome of [NOME_A, NOME_B, NOME_C]) {
+    for (const nome of [NOME_A, NOME_B, NOME_C, NOME_D, NOME_E]) {
       for (const a of await acharItens(context, '/api/alunos', nome)) {
         await apiDelete(context, csrf, `/api/alunos/${a.id}`);
       }
@@ -88,12 +92,24 @@ test.afterAll(async ({ browser }) => {
   }
 });
 
-test('fechar ano letivo: valida as situações e fecha a turma em lote', async ({ page, context }) => {
+test('fechar ano letivo: padrões, transferido travado, validação e fechamento em lote', async ({ page, context }) => {
   const csrf = await apiLogin(context);
   await semearTurma(context, csrf, SIGLA_FECHA, '5º ano', [
     { nome: NOME_A, cpf: cpfNovo('810000001') },
     { nome: NOME_B, cpf: cpfNovo('810000002') },
+    { nome: NOME_D, cpf: cpfNovo('810000004') },
   ]);
+
+  // O aluno D deixa a escola: matrícula transferida — a situação final dele
+  // na tela de fechar é "Transferido", fixada e sem possibilidade de troca.
+  const alunoD = (await acharItens(context, '/api/alunos', NOME_D))[0];
+  const matriculasD = (await (await context.request.get(`/api/matriculas?aluno_id=${alunoD.id}`)).json()).itens;
+  await apiPost(context, csrf, `/api/matriculas/${matriculasD[0].id}/transferir`, {
+    tipo: 'transferido_externo',
+    data: `${new Date().getFullYear()}-05-20`,
+    destino: 'Escola Municipal',
+    motivo: '',
+  });
 
   await page.goto('/');
   await expect(page.locator('#tela-app')).toBeVisible();
@@ -102,10 +118,20 @@ test('fechar ano letivo: valida as situações e fecha a turma em lote', async (
   await expect(page.locator('#fechar-ano-letivo')).toHaveValue(String(new Date().getFullYear()));
   await page.selectOption('#fechar-turma', { label: `${SIGLA_FECHA} — 5º ano · Manhã` });
   await expect(page.locator('#fechar-turma-titulo')).toContainText(SIGLA_FECHA);
-  await expect(page.locator('#corpo-fechar tr')).toHaveCount(2);
+  await expect(page.locator('#corpo-fechar tr')).toHaveCount(3);
   await expect(page.locator('#fechar-situacao-turma')).toContainText('Aberta');
 
-  // Fechar sem escolher todas as situações é recusado com o detalhe dos faltantes.
+  // Padrões: A e B já vêm em "Aprovado" e podem mudar; D vem em
+  // "Transferido" travado, mesmo com a turma aberta.
+  await expect(page.locator('#corpo-fechar tr:nth-child(1) .situacao-final')).toHaveValue('aprovado');
+  await expect(page.locator('#corpo-fechar tr:nth-child(1) .situacao-final')).toBeEnabled();
+  await expect(page.locator('#corpo-fechar tr:nth-child(2) .situacao-final')).toHaveValue('aprovado');
+  await expect(page.locator('#corpo-fechar tr:nth-child(2) .situacao-final')).toBeEnabled();
+  await expect(page.locator('#corpo-fechar tr:nth-child(3) .situacao-final')).toHaveValue('transferido');
+  await expect(page.locator('#corpo-fechar tr:nth-child(3) .situacao-final')).toBeDisabled();
+
+  // Voltar para "— Selecione —" continua possível e a validação barra o fechamento.
+  await page.selectOption('#corpo-fechar tr:nth-child(1) .situacao-final', '');
   await page.click('#btn-fechar-turma');
   await expect(page.locator('#notificacoes .aviso.erro', {
     hasText: 'Selecione a situação final de todos os alunos da turma.',
@@ -116,12 +142,13 @@ test('fechar ano letivo: valida as situações e fecha a turma em lote', async (
   await page.selectOption('#corpo-fechar tr:nth-child(2) .situacao-final', 'reprovado_freq');
   await page.click('#btn-fechar-turma');
   await expect(page.locator('#notificacoes .aviso.sucesso', {
-    hasText: 'fechada com 2 situação(ões) final(is) registrada(s).',
+    hasText: 'fechada com 3 situação(ões) final(is) registrada(s).',
   })).toBeVisible();
 
-  // Turma fechada: botão some e as situações ficam bloqueadas.
+  // Turma fechada: botão some e TODAS as situações ficam bloqueadas.
   await expect(page.locator('#btn-fechar-turma')).toBeHidden();
   await expect(page.locator('#fechar-situacao-turma')).toContainText('Fechada');
+  await expect(page.locator('#corpo-fechar .situacao-final')).toHaveCount(3);
   await expect(page.locator('#corpo-fechar .situacao-final').first()).toBeDisabled();
 
   // A lista de turmas mostra a marcação de fechada.
@@ -185,4 +212,31 @@ test('reabrir ano letivo: confirma, preserva as situações e permite fechar de 
     hasText: 'fechada com 1 situação(ões) final(is) registrada(s).',
   }).last()).toBeVisible();
   await expect(page.locator('#btn-fechar-turma')).toBeHidden();
+});
+
+test('fechar ano letivo: Educação Infantil começa em "Continuidade de estudos"', async ({ page, context }) => {
+  const csrf = await apiLogin(context);
+  await semearTurma(context, csrf, SIGLA_EI, 'Pré 2', [
+    { nome: NOME_E, cpf: cpfNovo('810000005') },
+  ], { matriz: 'Educação Infantil', tipo_turma: null });
+
+  await page.goto('/');
+  await expect(page.locator('#tela-app')).toBeVisible();
+  await page.click('.aba[data-painel="fechar-ano"]');
+  await expect(page.locator('#fechar-ano-letivo')).toHaveValue(String(new Date().getFullYear()));
+  await page.selectOption('#fechar-turma', { label: `${SIGLA_EI} — Pré 2 · Manhã` });
+  await expect(page.locator('#corpo-fechar tr')).toHaveCount(1);
+
+  // A etapa não tem "Aprovado": o padrão cai na 1ª opção e continua editável.
+  const select = page.locator('#corpo-fechar .situacao-final');
+  await expect(select).toHaveValue('continuidade');
+  await expect(select).toBeEnabled();
+  await select.selectOption('deixou_frequentar');
+  await expect(select).toHaveValue('deixou_frequentar');
+
+  await page.click('#btn-fechar-turma');
+  await expect(page.locator('#notificacoes .aviso.sucesso', {
+    hasText: 'fechada com 1 situação(ões) final(is) registrada(s).',
+  }).last()).toBeVisible();
+  await expect(select).toBeDisabled();
 });

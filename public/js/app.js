@@ -4064,21 +4064,41 @@
     $('#fechar-situacao-turma').innerHTML = fechada
       ? `<span class="pill ambar">Fechada</span> Fechada em ${esc(formatarDataHora(t.fechada_em))}. ` +
         'Para alterar as situações finais, use a tela <b>Reabrir ano letivo</b>.'
-      : '<span class="pill verde">Aberta</span> Selecione a situação final de todos os alunos e feche a turma.';
+      : '<span class="pill verde">Aberta</span> As situações já vêm preenchidas ' +
+        '(<b>Transferido</b> fixado nos alunos transferidos, que não pode ser alterado; ' +
+        '<b>Aprovado</b> nos demais, que você pode mudar) — ajuste o que precisar e feche a turma.';
 
     const opcoes = dados.opcoes || [];
     const alunos = dados.alunos || [];
-    $('#corpo-fechar').innerHTML = alunos.map((a) => `
+
+    // Padrões da tela: o aluno TRANSFERIDO (matrícula transferida) já nasce
+    // com "Transferido" e travado — a situação final dele não é escolha do
+    // usuário; os demais começam em "Aprovado" e podem trocar à vontade.
+    // Educação Infantil não tem "Aprovado": cai na 1ª opção da etapa
+    // ("Continuidade de estudos"), sempre fora de "Transferido".
+    const padrao = opcoes.some((o) => o.valor === 'aprovado')
+      ? 'aprovado'
+      : (opcoes.find((o) => o.valor !== 'transferido') || opcoes[0] || {}).valor || '';
+
+    $('#corpo-fechar').innerHTML = alunos.map((a) => {
+      const transferido = a.status === 'transferido_intercampus' || a.status === 'transferido_externo';
+      // Situação gravada (reabertura) vale para quem pode escolher; o
+      // transferido fica sempre em "Transferido" (mesmo dado antigo divergente).
+      const valor = transferido ? 'transferido' : (a.situacao || padrao);
+      const travado = transferido || fechada;
+      return `
       <tr>
         <td>${esc(a.nome)}</td>
         <td>
           <select class="situacao-final" data-matricula="${a.matricula_id}"
-                  aria-label="Situação final de ${esc(a.nome)}" ${fechada ? 'disabled' : ''}>
+                  aria-label="Situação final de ${esc(a.nome)}"${travado ? ' disabled' : ''}
+                  ${transferido ? 'title="Aluno transferido: situação final fixada em Transferido."' : ''}>
             <option value="">— Selecione —</option>
-            ${opcoes.map((o) => `<option value="${o.valor}"${a.situacao === o.valor ? ' selected' : ''}>${esc(o.rotulo)}</option>`).join('')}
+            ${opcoes.map((o) => `<option value="${o.valor}"${valor === o.valor ? ' selected' : ''}>${esc(o.rotulo)}</option>`).join('')}
           </select>
         </td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
     $('#vazio-fechar').hidden = alunos.length !== 0;
     $('#btn-fechar-turma').hidden = fechada;
   }
