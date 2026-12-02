@@ -40,7 +40,7 @@
     fecharAno: { ano: null, turmaId: null, dados: null },
     reabrirAno: { ano: null, turmaId: null, dados: null },
     migracao: { origemId: null, destinoId: null, dados: null },
-    renovacao: { ano: null, itens: [] },
+    renovacao: { ano: null, itens: [], ordenar: 'aluno' },
     relatorios: { catalogo: null, modelo: null, turmas: [] },
   };
 
@@ -4448,8 +4448,32 @@
     }
   }
 
+  // Ordenação da lista (seletor "Ordenar por"): a API devolve por nome, mas a
+  // tela pode reagrupar sem recarregar — o estado guarda a escolha do usuário.
+  function itensRenovacaoOrdenados() {
+    const itens = [...(estado.renovacao.itens || [])];
+    const porNome = (a, b) =>
+      String(a.nome).localeCompare(String(b.nome), 'pt-BR')
+      || Number(a.aluno_id) - Number(b.aluno_id);
+    const ordem = estado.renovacao.ordenar || 'aluno';
+    if (ordem === 'turma') {
+      // turma (sigla) → série → turno, com o nome como desempate
+      itens.sort((a, b) =>
+        String(a.turma_sigla || '').localeCompare(String(b.turma_sigla || ''), 'pt-BR')
+        || String(a.ano_escolaridade || '').localeCompare(String(b.ano_escolaridade || ''), 'pt-BR')
+        || String(a.turno || '').localeCompare(String(b.turno || ''), 'pt-BR')
+        || porNome(a, b));
+    } else if (ordem === 'renovacao') {
+      // pendentes primeiro (é a cobrança), renovados no fim — nome dentro de cada grupo
+      itens.sort((a, b) => (Number(a.renovado) - Number(b.renovado)) || porNome(a, b));
+    } else {
+      itens.sort(porNome);
+    }
+    return itens;
+  }
+
   function renderizarRenovacao() {
-    const itens = estado.renovacao.itens;
+    const itens = itensRenovacaoOrdenados();
     const ano = estado.renovacao.ano;
     const renovados = itens.filter((i) => i.renovado).length;
     const pendentes = itens.length - renovados;
@@ -4961,6 +4985,11 @@
   $('#renovacao-ano').addEventListener('change', () => {
     estado.renovacao.ano = Number($('#renovacao-ano').value) || null;
     carregarRenovacao();
+  });
+  // Só reordena o que já está na tela (não recarrega a API)
+  $('#renovacao-ordenar').addEventListener('change', () => {
+    estado.renovacao.ordenar = $('#renovacao-ordenar').value || 'aluno';
+    renderizarRenovacao();
   });
   document.addEventListener('click', (evento) => {
     const registrar = evento.target.closest('[data-renovacao-registrar]');

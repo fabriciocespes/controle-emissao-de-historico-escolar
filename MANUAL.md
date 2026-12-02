@@ -217,7 +217,8 @@ Aba **Devendo Histórico**: alunos que ficaram com um histórico em pendência (
   1. Escolha o **ano letivo de referência** (o ano em que os alunos estudam — é ele que aparece no relatório de pendências; o cabeçalho da tela mostra o **Ano alvo = referência + 1**) e **busque o aluno por nome ou CPF**.
   2. Clique em **Registrar renovação** na linha do aluno: a janela já vem com a **data de hoje**, que você pode editar antes de confirmar (é a data do atendimento).
   3. A linha passa a exibir **Renovado em dd/mm/aaaa**, com botão **Desfazer**; o contador no topo mostra quantos renovaram e quantos ainda faltam.
-  4. **Nunca bloqueia:** quem não renovou aparece apenas como aviso ao alocar/matricular no próximo ano e como pendência no relatório (seção 4.11). Alunos **transferidos** ficam fora da tela e do relatório (não renovam para esta escola).
+  4. O seletor **Ordenar por** reorganiza a lista na hora (sem recarregar): **Aluno (A–Z)** — padrão; **Turma** — agrupa pela sigla da turma (série e turno em seguida, aluno como desempate); **Renovação (pendentes primeiro)** — quem ainda falta renovar no topo, renovados no fim — é a ordem da cobrança.
+  5. **Nunca bloqueia:** quem não renovou aparece apenas como aviso ao alocar/matricular no próximo ano e como pendência no relatório (seção 4.11). Alunos **transferidos** ficam fora da tela e do relatório (não renovam para esta escola).
 
 ### 4.11 Relatórios
 
@@ -423,8 +424,8 @@ historico-escolar/
 │  └─ utils/            # cpf, data, texto, senha, arquivos, csv, dependências
 ├─ public/              # interface (index.html, js/app.js, css/styles.css)
 ├─ tests/
-│  ├─ smoke.test.js     # testes de API (77)
-│  └─ e2e/              # testes de interface Playwright (32, um arquivo por módulo)
+│  ├─ smoke.test.js     # testes de API (86)
+│  └─ e2e/              # testes de interface Playwright (48, um arquivo por módulo)
 ├─ instalador/          # script do instalador + atalhos .vbs
 ├─ data/                # BANCO (não versionar)
 └─ pdfs/                # PDFs dos alunos (não versionar)
@@ -434,7 +435,7 @@ historico-escolar/
 
 ```bat
 node --test tests/smoke.test.js   # testes de API (86)
-npx playwright test               # testes de interface (47; usa a porta 3100)
+npx playwright test               # testes de interface (48; usa a porta 3100)
 ```
 
 - Na primeira vez, instalar o navegador dos testes: `npx playwright install chromium`.

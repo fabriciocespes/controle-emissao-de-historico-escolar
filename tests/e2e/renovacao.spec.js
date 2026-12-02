@@ -2,8 +2,12 @@ const { test, expect } = require('@playwright/test');
 const { apiLogin, apiPost, apiDelete, acharItens } = require('./ajudas');
 
 const SIGLA = 'REN-E2E';
+const SIGLA_2 = 'REN-E2E-2';
 const NOME_A = 'Aluno Renovacao A E2E';
 const NOME_B = 'Aluno Renovacao B E2E';
+// Nome começa com "0" de propósito: ordena ANTES de A na lista por aluno e,
+// como fica na OUTRA turma, a ordem por turma fica diferente (A, B, C).
+const NOME_C = 'Aluno Renovacao 0 E2E';
 
 // CPF novo e válido (dígitos verificadores calculados).
 function cpfNovo(base9) {
@@ -83,7 +87,10 @@ test.afterAll(async ({ browser }) => {
     for (const t of await acharItens(context, '/api/turmas', SIGLA)) {
       await apiDelete(context, csrf, `/api/turmas/${t.id}`);
     }
-    for (const nome of [NOME_A, NOME_B]) {
+    for (const t of await acharItens(context, '/api/turmas', SIGLA_2)) {
+      await apiDelete(context, csrf, `/api/turmas/${t.id}`);
+    }
+    for (const nome of [NOME_A, NOME_B, NOME_C]) {
       for (const a of await acharItens(context, '/api/alunos', nome)) {
         await apiDelete(context, csrf, `/api/alunos/${a.id}`);
       }
@@ -184,4 +191,68 @@ test('renovar matrícula: busca, registro com data editável, desfazer e relató
   await expect(page.locator(`#corpo-renovacao tr:has-text("${NOME_A}")`))
     .toContainText('Sem renovação');
   await expect(page.locator('#renovacao-status')).toContainText('0 renovado(s) · 2 sem renovação');
+});
+
+test('ordenar a lista por aluno, turma ou renovação', async ({ page, context }) => {
+  const csrf = await apiLogin(context);
+  const ano = new Date().getFullYear();
+
+  // A turma REN-E2E (do teste anterior) já tem A e B; criamos a segunda turma
+  // com o aluno "0" — assim as três ordens ficam distintas:
+  //   aluno:     C, A, B   ·   turma: A, B, C   ·   renovação (renovado A): C, B, A
+  for (const t of await acharItens(context, '/api/turmas', SIGLA_2)) {
+    await apiDelete(context, csrf, `/api/turmas/${t.id}`);
+  }
+  await apiPost(context, csrf, '/api/turmas', {
+    ano_letivo: ano - 1,
+    matriz: 'Ensino Fundamental (Anos Iniciais)',
+    ano_escolaridade: '5º ano',
+    sigla: SIGLA_2,
+    turno: 'Manhã',
+    tipo_turma: 'NAI',
+  });
+  const turma2 = (await acharItens(context, '/api/turmas', SIGLA_2))[0];
+  const turma1 = (await acharItens(context, '/api/turmas', SIGLA))[0];
+  expect(turma1, 'esperava a turma criada pelo teste anterior').toBeTruthy();
+
+  const cpfC = cpfNovo('880000003');
+  await apiPost(context, csrf, '/api/alunos', alunoE2E(NOME_C, cpfC));
+  const alunoC = (await acharItens(context, '/api/alunos', NOME_C))[0];
+  await apiPost(context, csrf, '/api/matriculas', {
+    aluno_id: alunoC.id, turma_id: turma2.id, data_inicio: `${ano - 1}-02-10`,
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#tela-app')).toBeVisible();
+  await page.click('.aba[data-painel="renovacao"]');
+  await expect(page.locator('#painel-renovacao')).toBeVisible();
+  if ((await page.locator('#renovacao-ano').inputValue()) !== String(ano - 1)) {
+    await page.selectOption('#renovacao-ano', String(ano - 1));
+  }
+
+  const nomes = async () => (await page.locator('#corpo-renovacao td:first-child').allTextContents())
+    .map((t) => t.trim());
+
+  await expect(page.locator('#corpo-renovacao tr')).toHaveCount(3);
+  await expect(page.locator('#renovacao-ordenar')).toHaveValue('aluno');
+  expect(await nomes()).toEqual([NOME_C, NOME_A, NOME_B], 'padrão: por aluno (A–Z)');
+
+  await page.selectOption('#renovacao-ordenar', 'turma');
+  expect(await nomes()).toEqual([NOME_A, NOME_B, NOME_C], 'por turma: REN-E2E antes de REN-E2E-2');
+
+  // Renova A: agora "pendentes primeiro" muda a ordem (C e B antes de A).
+  await page.click(`#corpo-renovacao tr:has-text("${NOME_A}") [data-renovacao-registrar]`);
+  await expect(page.locator('#modal-excluir')).toBeVisible();
+  await page.click('#btn-confirmar-exclusao');
+  await expect(page.locator('#modal-excluir')).toBeHidden();
+  await expect(page.locator(`#corpo-renovacao tr:has-text("${NOME_A}")`))
+    .toContainText('Renovado em');
+
+  await page.selectOption('#renovacao-ordenar', 'renovacao');
+  expect(await nomes()).toEqual([NOME_C, NOME_B, NOME_A], 'pendentes primeiro, renovado por último');
+
+  // Voltar para "aluno" reordena na hora, sem recarregar a API.
+  await page.selectOption('#renovacao-ordenar', 'aluno');
+  expect(await nomes()).toEqual([NOME_C, NOME_A, NOME_B]);
+  await expect(page.locator('#renovacao-status')).toContainText('1 renovado(s) · 2 sem renovação');
 });
