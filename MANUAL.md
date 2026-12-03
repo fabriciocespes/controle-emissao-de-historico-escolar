@@ -91,6 +91,13 @@ Na primeira abertura da versão nova as **migrações do banco rodam sozinhas** 
 
 ## 4. Funcionamento dia a dia
 
+> **Cursor já na caixa de busca:** ao abrir uma tela com lista/busca — **Renovar matrícula**,
+> **A confeccionar**, **Prontos**, **Entregues**, **Emitir declaração**, **Cadastro de Alunos**,
+> **Cadastro de Funcionários**, **Cadastro de Turmas**, **Matrícula**, **Transferir aluno**,
+> **Gerar ficha de matrícula** e **Professor** — o cursor fica automaticamente na caixa de
+> texto, bastando digitar o nome do aluno. Telas sem busca (Início, Calendário, Diário,
+> Relatórios…) não mexem no foco.
+
 ### 4.0 Início: painel de pendências (tela inicial)
 
 Ao entrar no sistema a primeira tela é o **Início** (também acessível pelo botão **Início** no topo do menu). É o resumo do dia, com cinco cartões:
@@ -426,7 +433,7 @@ historico-escolar/
 ├─ public/              # interface (index.html, js/app.js, css/styles.css)
 ├─ tests/
 │  ├─ smoke.test.js     # testes de API (86)
-│  └─ e2e/              # testes de interface Playwright (49, um arquivo por módulo)
+│  └─ e2e/              # testes de interface Playwright (50, um arquivo por módulo)
 ├─ instalador/          # script do instalador + atalhos .vbs
 ├─ data/                # BANCO (não versionar)
 └─ pdfs/                # PDFs dos alunos (não versionar)
@@ -436,12 +443,12 @@ historico-escolar/
 
 ```bat
 node --test tests/smoke.test.js   # testes de API (86)
-npx playwright test               # testes de interface (49; usa a porta 3100)
+npx playwright test               # testes de interface (50; usa a porta 3100)
 ```
 
 - Na primeira vez, instalar o navegador dos testes: `npx playwright install chromium`.
 - `npm test` roda a descoberta padrão do Node (`node --test`).
-- Cobrem: login/permissões, pedidos e regra de datas, cadastros (**incluindo o rádio Mãe/Pai/Outro do responsável, que copia a filiação e move o foco**), **importação e exportação CSV** (round-trip), matrículas e lote, diário, **declarações em lote (ZIP)**, transferências/retornos, pós-censo, alocação de professores, documentos em Word (ficha e declaração), relatórios (prévia e PDF, **alunos por turma com filtro em combo e agrupamento sem colapso de linhas**), **encerramento do ano letivo**, **migração em lote para o novo ano**, **painel inicial de pendências** (incluindo os **atalhos de emitir declaração, novo aluno, gerar ficha de matrícula e transferir aluno**), **atualização sem perder dados** (contrato de empacotamento do instalador + reabertura do banco) e a **pré-checagem da compilação do instalador** (node_modules e node.exe) e o rodapé **Sobre**.
+- Cobrem: login/permissões, pedidos e regra de datas, cadastros (**incluindo o rádio Mãe/Pai/Outro do responsável, que copia a filiação e move o foco**), **importação e exportação CSV** (round-trip), matrículas e lote, diário, **declarações em lote (ZIP)**, transferências/retornos, pós-censo, alocação de professores, documentos em Word (ficha e declaração), relatórios (prévia e PDF, **alunos por turma com filtro em combo e agrupamento sem colapso de linhas**), **encerramento do ano letivo**, **migração em lote para o novo ano**, **painel inicial de pendências** (incluindo os **atalhos de emitir declaração, novo aluno, gerar ficha de matrícula e transferir aluno**), **atualização sem perder dados** (contrato de empacotamento do instalador + reabertura do banco) e a **pré-checagem da compilação do instalador** (node_modules e node.exe) e o rodapé **Sobre** e o **cursor automático na caixa de busca ao abrir as telas com lista** (12 telas).
 - Os testes de interface sobem o próprio servidor E2E em `localhost:3100` com banco temporário — deixe a porta 3100 livre.
 
 ---

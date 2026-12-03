@@ -275,12 +275,34 @@
 
   /* ---------------- abas e listas ---------------- */
 
+  // Telas com busca: ao abrir a aba o cursor já cai na caixa de texto.
+  // Só as telas com lista própria (as pedidas); abas sem busca (Início,
+  // Calendário, Fechar/Reabrir ano, Diário, Relatórios…) ficam como estavam.
+  const FOCAR_BUSCA = {
+    renovacao: '#busca-renovacao',
+    confeccionar: '#busca-confeccionar',
+    prontos: '#busca-prontos',
+    entregues: '#busca-entregues',
+    declaracao: '#busca-declaracao',
+    alunos: '#busca-alunos',
+    funcionarios: '#busca-funcionarios',
+    turmas: '#busca-turmas',
+    matricula: '#busca-matricula',
+    transferencia: '#busca-transferencia',
+    ficha: '#busca-ficha',
+    alocacoes: '#busca-alocacoes',
+  };
+
   function abrirPainel(nome) {
     estado.painel = nome;
     $$('.aba').forEach((a) => a.classList.toggle('ativa', a.dataset.painel === nome));
     ['inicio', 'calendario', 'fechar-ano', 'reabrir-ano', 'migracao', 'renovacao', 'confeccionar', 'prontos', 'entregues', 'devendo', 'declaracao', 'ficha', 'transferencia', 'alunos', 'matricula', 'diario', 'funcionarios', 'turmas', 'alocacoes', 'usuarios', 'administracao', 'backup', 'relatorios'].forEach((p) => {
       $(`#painel-${p}`).hidden = p !== nome;
     });
+    // Foco na caixa de busca da tela (a caixa é estática no HTML, então o
+    // carregarPainel assíncrono abaixo não derruba o foco).
+    const campoBusca = FOCAR_BUSCA[nome] ? $(FOCAR_BUSCA[nome]) : null;
+    if (campoBusca) campoBusca.focus();
     carregarPainel();
   }
 
