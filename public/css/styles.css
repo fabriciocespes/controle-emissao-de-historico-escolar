@@ -316,7 +316,11 @@ h1, h2 { margin: 0; font-weight: 650; }
 .badge.verde { background: var(--verde-fundo); color: var(--verde-texto); }
 .aba.ativa .badge { background: #fff; }
 
-.conteudo { padding: 22px; max-width: 1320px; width: 100%; margin: 0 auto; flex: 1; }
+/* Largura padrão de TODAS as telas — a mesma do Diário (1600px), que é a
+   mais larga porque a linha do aluno reúne vários botões de ação. Antes só
+   o Diário valia 1600 (regra :has abaixo) e os demais painéis ficavam em
+   1320; agora todos seguem a mesma medida. */
+.conteudo { padding: 22px; max-width: 1600px; width: 100%; margin: 0 auto; flex: 1; }
 
 /* ---------- Início (cartões de pendências) ---------- */
 .inicio-cartoes {
@@ -457,8 +461,6 @@ td.centro { text-align: center; font-variant-numeric: tabular-nums; }
 td.acao { text-align: right; white-space: nowrap; }
 td.acao .btn { margin-left: 6px; }
 
-/* Diário: a tela é mais larga porque a linha reúne vários botões de ação. */
-.conteudo:has(#painel-diario:not([hidden])) { max-width: 1600px; }
 /* Coluna do aluno com espaço mínimo, para o nome não ficar espremido. */
 #corpo-diario th:first-child,
 #corpo-diario td:first-child { min-width: 210px; }
@@ -593,7 +595,8 @@ tr.deixou td.negrito { color: var(--vermelho); }
   overflow-y: auto;
   padding: 20px 26px 0;
 }
-.tela-cheia .secao { max-width: 1440px; margin-left: auto; margin-right: auto; }
+/* Mesma largura padrão das telas (1600px) nas seções do formulário em tela cheia. */
+.tela-cheia .secao { max-width: 1600px; margin-left: auto; margin-right: auto; }
 .tela-cheia .rodape {
   position: sticky;
   bottom: 0;
