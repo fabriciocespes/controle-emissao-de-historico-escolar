@@ -167,7 +167,7 @@ Na fila *Prontos* → **Registrar entrega** → data + quem recebeu (nome e CPF)
 
 Aba **Devendo Histórico**: alunos que ficaram com um histórico em pendência (emprestado).
 
-- **Adicionar à lista:** informe o aluno (busca por nome/CPF), a data e a observação — aluno já listado é recusado.
+- **Adicionar à lista:** o botão fica **dentro do box "Registrar aluno devendo histórico"** — informe o **Nome do Aluno** e a **Unidade Escolar Anterior**; aluno já listado é recusado.
 - **Registrar entrega:** data + quem recebeu — o aluno sai da lista.
 - O campo **Devendo histórico (Sim/Não)** na ficha do aluno sincroniza com esta aba.
 

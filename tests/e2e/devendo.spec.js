@@ -77,6 +77,11 @@ test('tela devendo histórico: adicionar, buscar, recusar duplicado e registrar 
   await page.click('.aba[data-painel="devendo"]');
   await expect(page.locator('#vazio-devendo')).toBeVisible();
 
+  // O botão "Adicionar à lista" fica DENTRO do fieldset "Registrar aluno
+  // devendo histórico" (rótulo que agrupa o formulário), não fora dele.
+  await expect(page.locator('#form-devendo fieldset.secao legend')).toHaveText('Registrar aluno devendo histórico');
+  await expect(page.locator('#form-devendo fieldset.secao #btn-adicionar-devendo')).toBeVisible();
+
   const badge = page.locator('#badge-devendo');
   const linhas = page.locator('#corpo-devendo tr');
   const base = await contarDevendo(context, 'sim');
