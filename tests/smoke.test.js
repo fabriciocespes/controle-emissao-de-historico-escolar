@@ -3755,7 +3755,12 @@ test('encerramento do ano letivo: fechar em lote, congelar matrículas e reabrir
     assert.equal(consulta.json.turma.fechada, 0);
     assert.deepEqual(
       consulta.json.opcoes.map((o) => o.valor),
-      ['aprovado', 'reprovado', 'reprovado_freq', 'deixou_frequentar', 'transferido']
+      ['aprovado', 'reprovado', 'reprovado_freq', 'reprovado_freq_reclassificado', 'deixou_frequentar', 'transferido']
+    );
+    assert.equal(
+      consulta.json.opcoes[3].rotulo,
+      'Reprovado por frequência - Reclassificado',
+      'rótulo exato da opção nova'
     );
     assert.equal(consulta.json.alunos.length, 2);
     assert.ok(consulta.json.alunos.every((a) => a.situacao === null));
@@ -5169,6 +5174,117 @@ test('atualização por cima: versão nova no mesmo banco preserva dados e senha
     if (servidorNovo) await new Promise((resolve) => servidorNovo.close(resolve));
     if (dbAntigo) dbAntigo.close();
     if (dbNovo) dbNovo.close();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('situação final nova: CHECK antigo é recriado preservando as linhas gravadas', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'he-sitfin-'));
+  const caminhoDb = path.join(dir, 'data', 'historico.db');
+  let servidor = null;
+  let db = null;
+
+  async function subir(banco) {
+    const app = criarApp({ db: banco, config });
+    return new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+  }
+
+  try {
+    // ---- "instalação antiga": cria o banco e regride o CHECK de
+    // situacoes_finais para o enum anterior (o que um banco real pré-versão
+    // tem — o SQLite não altera restrição CHECK com ALTER TABLE).
+    const primeira = abrirBanco(caminhoDb);
+    db = primeira.db;
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+      DROP TABLE IF EXISTS situacoes_finais;
+      CREATE TABLE situacoes_finais (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        turma_id      INTEGER NOT NULL REFERENCES turmas(id) ON DELETE CASCADE,
+        matricula_id  INTEGER NOT NULL REFERENCES matriculas(id) ON DELETE CASCADE,
+        aluno_id      INTEGER NOT NULL REFERENCES alunos(id) ON DELETE CASCADE,
+        ano_letivo    INTEGER NOT NULL,
+        situacao      TEXT NOT NULL
+                      CHECK (situacao IN ('aprovado', 'reprovado', 'reprovado_freq',
+                                          'transferido', 'deixou_frequentar', 'continuidade')),
+        registrado_em TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX idx_situacoes_finais_matricula ON situacoes_finais(matricula_id);
+      CREATE INDEX idx_situacoes_finais_turma ON situacoes_finais(turma_id);
+      CREATE INDEX idx_situacoes_finais_ano ON situacoes_finais(ano_letivo);
+      PRAGMA foreign_keys = ON;
+    `);
+
+    servidor = await subir(db);
+    const cliente = new Cliente(`http://127.0.0.1:${servidor.address().port}`);
+    assert.equal((await cliente.login('admin', 'admin123')).status, 200);
+
+    const turma = await cliente.enviar('POST', '/api/turmas', turmaCadastro({ sigla: 'SFIN-01' }));
+    assert.equal(turma.status, 201, JSON.stringify(turma.json));
+    const aluno = await cliente.enviar('POST', '/api/alunos', alunoCadastro({
+      nome: 'Aluno Situacao Final Nova', cpf: cpfNovo('994000001'), filiacao1_cpf: '',
+    }));
+    assert.equal(aluno.status, 201, JSON.stringify(aluno.json));
+    const matricula = await cliente.enviar('POST', '/api/matriculas', {
+      aluno_id: aluno.json.id, turma_id: turma.json.id, data_inicio: '2026-02-10',
+    });
+    assert.equal(matricula.status, 201, JSON.stringify(matricula.json));
+
+    const fechada = await cliente.enviar('POST', '/api/encerramento/fechar', {
+      turma_id: turma.json.id,
+      situacoes: { [matricula.json.id]: 'reprovado_freq' },
+    });
+    assert.equal(fechada.status, 200, JSON.stringify(fechada.json));
+
+    // ---- "a versão nova reabre o mesmo arquivo": o migrar() detecta o CHECK
+    // antigo, recria a tabela com o enum novo e preserva a linha.
+    await new Promise((resolve) => servidor.close(resolve));
+    servidor = null;
+    db.close();
+    db = null;
+
+    const segunda = abrirBanco(caminhoDb);
+    db = segunda.db;
+    const ddl = db
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'situacoes_finais'")
+      .get().sql;
+    assert.ok(ddl.includes('reprovado_freq_reclassificado'), 'o CHECK novo entrou na tabela');
+    assert.ok(
+      db.prepare('SELECT COUNT(*) AS total FROM situacoes_finais').get().total === 1,
+      'a situação final gravada antes da atualização continua lá'
+    );
+
+    servidor = await subir(db);
+    const novo = new Cliente(`http://127.0.0.1:${servidor.address().port}`);
+    assert.equal((await novo.login('admin', 'admin123')).status, 200);
+
+    const consulta = await novo.enviar('GET', `/api/encerramento?turma_id=${turma.json.id}`);
+    assert.equal(consulta.status, 200, JSON.stringify(consulta.json));
+    assert.equal(consulta.json.alunos[0].situacao, 'reprovado_freq', 'a linha preservada aparece na tela');
+    assert.ok(
+      consulta.json.opcoes.some((o) => o.valor === 'reprovado_freq_reclassificado'
+        && o.rotulo === 'Reprovado por frequência - Reclassificado'),
+      'a opção nova aparece na combo'
+    );
+
+    // E o valor novo é aceito no fechamento (passa pela validação e pelo CHECK).
+    // A turma está fechada da fase anterior — reabrir mantém as situações e
+    // libera o novo fechamento.
+    const reabertura = await novo.enviar('POST', '/api/encerramento/reabrir', { turma_id: turma.json.id });
+    assert.equal(reabertura.status, 200, JSON.stringify(reabertura.json));
+    const novoFechamento = await novo.enviar('POST', '/api/encerramento/fechar', {
+      turma_id: turma.json.id,
+      situacoes: { [matricula.json.id]: 'reprovado_freq_reclassificado' },
+    });
+    assert.equal(novoFechamento.status, 200, JSON.stringify(novoFechamento.json));
+    const depois = await novo.enviar('GET', `/api/encerramento?turma_id=${turma.json.id}`);
+    assert.equal(depois.json.alunos[0].situacao, 'reprovado_freq_reclassificado');
+  } finally {
+    if (servidor) await new Promise((resolve) => servidor.close(resolve));
+    if (db) db.close();
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   }
 });

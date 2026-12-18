@@ -138,18 +138,26 @@ test('fechar ano letivo: padrões, transferido travado, validação e fechamento
   })).toBeVisible();
   await expect(page.locator('#fechar-situacao-turma')).toContainText('Situação final não selecionada');
 
+  // A opção nova existe na combo com o rótulo exato.
+  await expect(
+    page.locator('#corpo-fechar tr:nth-child(1) .situacao-final option[value="reprovado_freq_reclassificado"]')
+  ).toHaveText('Reprovado por frequência - Reclassificado');
+
   await page.selectOption('#corpo-fechar tr:nth-child(1) .situacao-final', 'aprovado');
-  await page.selectOption('#corpo-fechar tr:nth-child(2) .situacao-final', 'reprovado_freq');
+  await page.selectOption('#corpo-fechar tr:nth-child(2) .situacao-final', 'reprovado_freq_reclassificado');
   await page.click('#btn-fechar-turma');
   await expect(page.locator('#notificacoes .aviso.sucesso', {
     hasText: 'fechada com 3 situação(ões) final(is) registrada(s).',
   })).toBeVisible();
 
-  // Turma fechada: botão some e TODAS as situações ficam bloqueadas.
+  // Turma fechada: botão some e TODAS as situações ficam bloqueadas —
+  // a opção nova gravou (valor volta da API no select travado).
   await expect(page.locator('#btn-fechar-turma')).toBeHidden();
   await expect(page.locator('#fechar-situacao-turma')).toContainText('Fechada');
   await expect(page.locator('#corpo-fechar .situacao-final')).toHaveCount(3);
   await expect(page.locator('#corpo-fechar .situacao-final').first()).toBeDisabled();
+  await expect(page.locator('#corpo-fechar tr:nth-child(2) .situacao-final'))
+    .toHaveValue('reprovado_freq_reclassificado');
 
   // A lista de turmas mostra a marcação de fechada.
   await page.click('.aba[data-painel="turmas"]');

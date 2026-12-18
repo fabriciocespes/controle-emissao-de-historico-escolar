@@ -12,6 +12,7 @@ const SITUACOES_EF = [
   ['aprovado', 'Aprovado'],
   ['reprovado', 'Reprovado'],
   ['reprovado_freq', 'Reprovado por frequência'],
+  ['reprovado_freq_reclassificado', 'Reprovado por frequência - Reclassificado'],
   ['deixou_frequentar', 'Deixou de frequentar'],
   ['transferido', 'Transferido'],
 ];

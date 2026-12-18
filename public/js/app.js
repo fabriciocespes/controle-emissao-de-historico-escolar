@@ -4249,6 +4249,7 @@
     aprovado: ['Aprovado', 'verde'],
     reprovado: ['Reprovado', 'vermelho'],
     reprovado_freq: ['Reprovado por frequência', 'vermelho'],
+    reprovado_freq_reclassificado: ['Reprovado por frequência - Reclassificado', 'vermelho'],
     deixou_frequentar: ['Deixou de frequentar', 'ambar'],
     transferido: ['Transferido', 'ambar'],
     continuidade: ['Continuidade de estudos', 'azul'],

@@ -3,6 +3,27 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { gerarHash } = require('./utils/senha');
 
+// DDL da tabela de situação final (encerramento do ano). O SQLite não permite
+// alterar uma restrição CHECK com ALTER TABLE — para acrescentar um valor no
+// enum, o `migrar()` recria a tabela com ESTE mesmo DDL (ver "situação final"
+// no fim do migrar). `nomeTabela` permite criar a temporária da migração.
+function ddlSituacoesFinais(nomeTabela) {
+  return `
+CREATE TABLE IF NOT EXISTS ${nomeTabela} (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  turma_id      INTEGER NOT NULL REFERENCES turmas(id) ON DELETE CASCADE,
+  matricula_id  INTEGER NOT NULL REFERENCES matriculas(id) ON DELETE CASCADE,
+  aluno_id      INTEGER NOT NULL REFERENCES alunos(id) ON DELETE CASCADE,
+  ano_letivo    INTEGER NOT NULL,
+  situacao      TEXT NOT NULL
+                CHECK (situacao IN ('aprovado', 'reprovado', 'reprovado_freq',
+                                    'reprovado_freq_reclassificado', 'transferido',
+                                    'deixou_frequentar', 'continuidade')),
+  registrado_em TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL
+)`;
+}
+
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
 
@@ -289,18 +310,7 @@ CREATE INDEX IF NOT EXISTS idx_matriculas_turma ON matriculas(turma_id);
 
 -- Situação final do aluno ao fim do ano letivo (encerramento do ano).
 -- Uma linha por matrícula; gravada em lote quando a turma é fechada.
-CREATE TABLE IF NOT EXISTS situacoes_finais (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  turma_id      INTEGER NOT NULL REFERENCES turmas(id) ON DELETE CASCADE,
-  matricula_id  INTEGER NOT NULL REFERENCES matriculas(id) ON DELETE CASCADE,
-  aluno_id      INTEGER NOT NULL REFERENCES alunos(id) ON DELETE CASCADE,
-  ano_letivo    INTEGER NOT NULL,
-  situacao      TEXT NOT NULL
-                CHECK (situacao IN ('aprovado', 'reprovado', 'reprovado_freq',
-                                    'transferido', 'deixou_frequentar', 'continuidade')),
-  registrado_em TEXT NOT NULL,
-  atualizado_em TEXT NOT NULL
-);
+${ddlSituacoesFinais('situacoes_finais')};
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_situacoes_finais_matricula ON situacoes_finais(matricula_id);
 CREATE INDEX IF NOT EXISTS idx_situacoes_finais_turma ON situacoes_finais(turma_id);
@@ -509,6 +519,35 @@ function migrar(db) {
   // CPF de funcionário deixa de ser único (professores RET podem ter mais de um cadastro).
   db.exec('DROP INDEX IF EXISTS idx_funcionarios_cpf');
   db.exec('CREATE INDEX IF NOT EXISTS idx_funcionarios_cpf ON funcionarios(cpf)');
+
+  // Situação final: o CHECK antigo não aceita 'reprovado_freq_reclassificado'
+  // e o SQLite não altera restrição CHECK — recria a tabela com o DDL novo
+  // preservando as linhas já gravadas (e os índices, refeitos em seguida).
+  const ddlSituacoes = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'situacoes_finais'")
+    .get();
+  if (ddlSituacoes && !String(ddlSituacoes.sql).includes('reprovado_freq_reclassificado')) {
+    // FK desligada só durante a cópia: uma linha órfã antiga não pode derrubar
+    // o boot (fora de transação, o PRAGMA tem efeito).
+    db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      db.exec('DROP TABLE IF EXISTS situacoes_finais_nova');
+      db.exec(ddlSituacoesFinais('situacoes_finais_nova'));
+      db.exec(
+        `INSERT INTO situacoes_finais_nova
+                (turma_id, matricula_id, aluno_id, ano_letivo, situacao, registrado_em, atualizado_em)
+         SELECT turma_id, matricula_id, aluno_id, ano_letivo, situacao, registrado_em, atualizado_em
+           FROM situacoes_finais`
+      );
+      db.exec('DROP TABLE situacoes_finais');
+      db.exec('ALTER TABLE situacoes_finais_nova RENAME TO situacoes_finais');
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON');
+    }
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_situacoes_finais_matricula ON situacoes_finais(matricula_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_situacoes_finais_turma ON situacoes_finais(turma_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_situacoes_finais_ano ON situacoes_finais(ano_letivo)');
+  }
 }
 
 function abrirBanco(caminhoDb) {

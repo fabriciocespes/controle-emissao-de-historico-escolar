@@ -209,7 +209,7 @@ Aba **Devendo Histórico**: alunos que ficaram com um histórico em pendência (
 
 - **Calendário do ano letivo:** exibe o PDF anexado pelo administrador (seção 4.13), na própria tela ou em nova aba.
 - **Fechar ano letivo:** escolha o ano e a turma — as **situações finais já vêm preenchidas** — e clique em **Fechar turma**; o fechamento é em lote e grava em tabela própria.
-  - *Ensino Fundamental (1º ao 9º):* Aprovado, Reprovado, Reprovado por frequência, Deixou de frequentar, Transferido.
+  - *Ensino Fundamental (1º ao 9º):* Aprovado, Reprovado, Reprovado por frequência, **Reprovado por frequência - Reclassificado**, Deixou de frequentar, Transferido.
   - *Educação Infantil (Grupos 1–3 e Pré 1–2):* Continuidade de estudos, Transferido, Deixou de frequentar.
   - **Padrões:** o aluno **transferido** já aparece com **Transferido** e a combo fica **travada** (situação que não é escolha do usuário — a matrícula transferida não admite outra); os demais alunos começam em **Aprovado** (na Educação Infantil, que não tem essa opção, em **Continuidade de estudos**) e **podem mudar** à vontade. Um cabeçalho na tela explica os dois casos.
   - Se faltar alguma situação, o sistema lista os alunos faltantes e **não fecha**. Turma fechada **congela as matrículas** (não deixa matricular, transferir nem remover).
@@ -442,13 +442,13 @@ historico-escolar/
 ### 9.6 Testes
 
 ```bat
-node --test tests/smoke.test.js   # testes de API (86)
+node --test tests/smoke.test.js   # testes de API (87)
 npx playwright test               # testes de interface (50; usa a porta 3100)
 ```
 
 - Na primeira vez, instalar o navegador dos testes: `npx playwright install chromium`.
 - `npm test` roda a descoberta padrão do Node (`node --test`).
-- Cobrem: login/permissões, pedidos e regra de datas, cadastros (**incluindo o rádio Mãe/Pai/Outro do responsável, que copia a filiação e move o foco**), **importação e exportação CSV** (round-trip), matrículas e lote, diário, **declarações em lote (ZIP)**, transferências/retornos, pós-censo, alocação de professores, documentos em Word (ficha e declaração), relatórios (prévia e PDF, **alunos por turma com filtro em combo e agrupamento sem colapso de linhas**), **encerramento do ano letivo**, **migração em lote para o novo ano**, **painel inicial de pendências** (incluindo os **atalhos de emitir declaração, novo aluno, gerar ficha de matrícula e transferir aluno**), **atualização sem perder dados** (contrato de empacotamento do instalador + reabertura do banco) e a **pré-checagem da compilação do instalador** (node_modules e node.exe) e o rodapé **Sobre** e o **cursor automático na caixa de busca ao abrir as telas com lista** (12 telas).
+- Cobrem: login/permissões, pedidos e regra de datas, cadastros (**incluindo o rádio Mãe/Pai/Outro do responsável, que copia a filiação e move o foco**), **importação e exportação CSV** (round-trip), matrículas e lote, diário, **declarações em lote (ZIP)**, transferências/retornos, pós-censo, alocação de professores, documentos em Word (ficha e declaração), relatórios (prévia e PDF, **alunos por turma com filtro em combo e agrupamento sem colapso de linhas**), **encerramento do ano letivo** (inclui a opção **Reprovado por frequência - Reclassificado** e a **recriação do CHECK do banco antigo preservando as situações já gravadas**), **migração em lote para o novo ano**, **painel inicial de pendências** (incluindo os **atalhos de emitir declaração, novo aluno, gerar ficha de matrícula e transferir aluno**), **atualização sem perder dados** (contrato de empacotamento do instalador + reabertura do banco) e a **pré-checagem da compilação do instalador** (node_modules e node.exe) e o rodapé **Sobre** e o **cursor automático na caixa de busca ao abrir as telas com lista** (12 telas).
 - Os testes de interface sobem o próprio servidor E2E em `localhost:3100` com banco temporário — deixe a porta 3100 livre.
 
 ---
