@@ -3914,6 +3914,11 @@ test('encerramento do ano letivo: situações da Educação Infantil e regra do 
       ['continuidade', 'transferido', 'deixou_frequentar'],
       'Educação Infantil não tem aprovado/reprovado'
     );
+    assert.equal(
+      consulta.json.opcoes.find((o) => o.valor === 'continuidade').rotulo,
+      'Sem movimentação',
+      'a opção da EI agora se chama Sem movimentação (o aluno avança de período)'
+    );
     assert.ok(!consulta.json.opcoes.some((o) => o.valor === 'aprovado'));
 
     const fechada = await admin.enviar('POST', '/api/encerramento/fechar', {

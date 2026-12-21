@@ -222,7 +222,7 @@ test('reabrir ano letivo: confirma, preserva as situações e permite fechar de 
   await expect(page.locator('#btn-fechar-turma')).toBeHidden();
 });
 
-test('fechar ano letivo: Educação Infantil começa em "Continuidade de estudos"', async ({ page, context }) => {
+test('fechar ano letivo: Educação Infantil começa em "Sem movimentação"', async ({ page, context }) => {
   const csrf = await apiLogin(context);
   await semearTurma(context, csrf, SIGLA_EI, 'Pré 2', [
     { nome: NOME_E, cpf: cpfNovo('810000005') },
@@ -235,8 +235,12 @@ test('fechar ano letivo: Educação Infantil começa em "Continuidade de estudos
   await page.selectOption('#fechar-turma', { label: `${SIGLA_EI} — Pré 2 · Manhã` });
   await expect(page.locator('#corpo-fechar tr')).toHaveCount(1);
 
-  // A etapa não tem "Aprovado": o padrão cai na 1ª opção e continua editável.
+  // A etapa não tem "Aprovado": o padrão cai na 1ª opção ("Sem movimentação"
+  // — o aluno avança de período no ano seguinte) e continua editável.
   const select = page.locator('#corpo-fechar .situacao-final');
+  await expect(page.locator('#corpo-fechar .situacao-final option[value="continuidade"]'))
+    .toHaveText('Sem movimentação');
+  await expect(page.locator('#fechar-situacao-turma')).toContainText('Sem movimentação');
   await expect(select).toHaveValue('continuidade');
   await expect(select).toBeEnabled();
   await select.selectOption('deixou_frequentar');

@@ -3,8 +3,11 @@ const { agora } = require('../db');
 const { emTransacao } = require('../utils/dependencias');
 
 // Situação final do aluno ao fim do ano letivo, por etapa de ensino.
+// "Sem movimentação" (valor `continuidade`, mantido por compatibilidade com o
+// banco): o aluno NÃO repete — no ano letivo seguinte avança para o período
+// seguinte (cadeia do PROXIMA_SERIE em migracao.js, usada na sugestão de destino).
 const SITUACOES_EI = [
-  ['continuidade', 'Continuidade de estudos'],
+  ['continuidade', 'Sem movimentação'],
   ['transferido', 'Transferido'],
   ['deixou_frequentar', 'Deixou de frequentar'],
 ];
