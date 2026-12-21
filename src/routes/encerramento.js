@@ -241,4 +241,10 @@ function rotasEncerramento({ db }) {
   return roteador;
 }
 
-module.exports = { rotasEncerramento, exigirTurmaAberta, alunosDaTurma, exigirAnoAnteriorEncerrado };
+module.exports = {
+  rotasEncerramento,
+  exigirTurmaAberta,
+  alunosDaTurma,
+  exigirAnoAnteriorEncerrado,
+  situacoesPorEtapa,
+};

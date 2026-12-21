@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { montarMarcadores, gerarArquivoDocx } = require('../services/fichaMatricula');
 const { converterDocxParaPdf } = require('../services/docxParaPdf');
-const { exigirTurmaAberta } = require('./encerramento');
+const { exigirTurmaAberta, situacoesPorEtapa } = require('./encerramento');
 const {
   montarMarcadoresDeclaracao,
   gerarArquivoDeclaracao,
@@ -66,6 +66,19 @@ function validarOpcoesDeclaracao(query) {
   }
 
   return { tipo, situacao, situacaoFinal, anoLetivo };
+}
+
+// Situação final gravada no fechar o ano (enum de situacoes_finais) -> valor
+// aceito pela declaração (FINAIS_DECLARACAO). Só três nomes divergem; os
+// demais (aprovado, reprovado, reprovado_freq, transferido) são idênticos.
+const FINAIS_PARA_DECLARACAO = Object.freeze({
+  reprovado_freq_reclassificado: 'reclassificado',
+  deixou_frequentar: 'deixou',
+  continuidade: 'em_continuidade',
+});
+
+function finalParaDeclaracao(valor) {
+  return FINAIS_PARA_DECLARACAO[valor] || valor;
 }
 
 function rotasDiario({ db, config }) {
@@ -406,6 +419,148 @@ function rotasDiario({ db, config }) {
     );
     resposta.setHeader('X-Declaracoes-Total', String(entradas.length));
     resposta.setHeader('X-Declaracoes-Omitidos', String(alunos.length - entradas.length));
+    resposta.setHeader(
+      'X-Declaracoes-Motivos',
+      encodeURIComponent(JSON.stringify(listaMotivos.map((m) => m.motivo)))
+    );
+    resposta.setHeader('Content-Length', String(zip.length));
+    return resposta.end(zip);
+  });
+
+  // Declaração de CONCLUSÃO do 5º ano: os concluintes deixam a Unidade e seguem
+  // para o 6º em outra escola — por isso é sempre Transferência, com a situação
+  // "Cursou" e a situação final de cada aluno (gravada no fechar o ano) preenchendo
+  // os demais campos. Disponível APENAS com a turma fechada e só para 5º ano.
+  // ?matricula_id= gera um único .docx; sem ele, gera o ZIP da turma filtrado
+  // por ?situacao_final= (sem filtro = todos os resultados finais possíveis).
+  roteador.get('/turmas/:turmaId(\\d+)/declaracoes-conclusao', (requisicao, resposta) => {
+    const turmaId = Number(requisicao.params.turmaId);
+    if (!Number.isInteger(turmaId) || turmaId <= 0) throw erro(400, 'Turma inválida.');
+
+    const turma = db.prepare('SELECT * FROM turmas WHERE id = ?').get(turmaId);
+    if (!turma) throw erro(404, 'Turma não encontrada.');
+    if (Number(turma.fechada) !== 1) {
+      throw erro(
+        409,
+        `A turma ${turma.sigla} está aberta. Feche o ano letivo para gerar as declarações de conclusão.`
+      );
+    }
+    if (turma.ano_escolaridade !== '5º ano') {
+      throw erro(400, 'A declaração de conclusão é disponível apenas para turmas de 5º ano.');
+    }
+
+    // Filtro opcional pela situação final: precisa ser uma das opções da etapa
+    // (mesmo conjunto que a tela de Fechar ano oferece para esta turma).
+    const filtro = String(requisicao.query.situacao_final || '').trim();
+    if (filtro && !situacoesPorEtapa(turma).some(([valor]) => valor === filtro)) {
+      throw erro(400, 'Situação final (filtro) inválida para esta etapa.');
+    }
+
+    const matriculaId = Number(requisicao.query.matricula_id);
+    const ehIndividual = Number.isInteger(matriculaId) && matriculaId > 0;
+
+    const situacoes = new Map(
+      db
+        .prepare('SELECT matricula_id, situacao FROM situacoes_finais WHERE turma_id = ?')
+        .all(turmaId)
+        .map((linha) => [linha.matricula_id, linha.situacao])
+    );
+
+    const alunos = alunosDoDiario(turma.id);
+    if (ehIndividual && !alunos.some((linha) => linha.matricula_id === matriculaId)) {
+      throw erro(409, 'A matrícula informada não pertence a esta turma.');
+    }
+
+    const entradas = [];
+    const motivos = new Map(); // motivo -> quantidade de alunos
+    let totalOmitidos = 0;
+    // Omissão = aluno do universo que NÃO virou .docx por problema (sem
+    // situação final, erro de geração) — quem sai por ESTAR FORA do filtro
+    // de situação final não conta como omitido.
+    const omitir = (motivo) => {
+      totalOmitidos += 1;
+      motivos.set(motivo, (motivos.get(motivo) || 0) + 1);
+    };
+
+    for (const linha of alunos) {
+      if (ehIndividual && linha.matricula_id !== matriculaId) continue;
+
+      const gravada = situacoes.get(linha.matricula_id) || '';
+      if (!gravada) {
+        omitir('Aluno sem situação final registrada.');
+        continue;
+      }
+      if (filtro && gravada !== filtro) continue;
+
+      try {
+        const aluno = db
+          .prepare(`SELECT ${COLUNAS_ALUNO.join(', ')} FROM alunos WHERE id = ?`)
+          .get(linha.aluno_id);
+        const matricula = db
+          .prepare('SELECT * FROM matriculas WHERE id = ?')
+          .get(linha.matricula_id);
+        const dados = gerarDocxDeclaracao(aluno, matricula, turma, {
+          tipo: 'transferencia',
+          situacao: 'cursou',
+          situacao_final: finalParaDeclaracao(gravada),
+          ano_letivo: turma.ano_letivo,
+        });
+        entradas.push({
+          nome: `declaracao-escolar-${nomeSeguro(aluno.nome, aluno.id)}.docx`,
+          dados,
+        });
+      } catch (e) {
+        omitir(e.message || 'Não foi possível gerar a declaração deste aluno.');
+      }
+    }
+
+    const listaMotivos = [...motivos.entries()].map(([motivo, quantidade]) => ({ motivo, quantidade }));
+    if (!listaMotivos.length && filtro) {
+      listaMotivos.push({ motivo: 'Nenhum aluno com esta situação final.', quantidade: 0 });
+    }
+
+    if (!entradas.length) {
+      return resposta.status(400).json({
+        erro: ehIndividual
+          ? 'Não foi possível gerar a declaração de conclusão deste aluno.'
+          : 'Nenhuma declaração de conclusão pôde ser gerada para esta turma.',
+        motivos: listaMotivos,
+      });
+    }
+
+    // Individual: um .docx. Lote: ZIP com um por aluno (homônimos ganham -2).
+    if (ehIndividual) {
+      const dados = entradas[0].dados;
+      resposta.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      );
+      resposta.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${entradas[0].nome}"`
+      );
+      resposta.setHeader('Content-Length', String(dados.length));
+      return resposta.end(dados);
+    }
+
+    const vistas = new Map();
+    for (const entrada of entradas) {
+      const repeticoes = vistas.get(entrada.nome) || 0;
+      vistas.set(entrada.nome, repeticoes + 1);
+      if (repeticoes > 0) {
+        entrada.nome = entrada.nome.replace(/\.docx$/, `-${repeticoes + 1}.docx`);
+      }
+    }
+
+    const zip = criarZip(entradas);
+
+    resposta.setHeader('Content-Type', 'application/zip');
+    resposta.setHeader(
+      'Content-Disposition',
+      `attachment; filename="declaracoes-conclusao-${nomeSeguro(turma.sigla, turma.id)}-${turma.ano_letivo}.zip"`
+    );
+    resposta.setHeader('X-Declaracoes-Total', String(entradas.length));
+    resposta.setHeader('X-Declaracoes-Omitidos', String(totalOmitidos));
     resposta.setHeader(
       'X-Declaracoes-Motivos',
       encodeURIComponent(JSON.stringify(listaMotivos.map((m) => m.motivo)))

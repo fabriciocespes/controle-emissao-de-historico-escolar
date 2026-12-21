@@ -1282,6 +1282,7 @@
     $('#declaracao-situacao-opcoes').innerHTML = '';
     $('#declaracao-situacao-campo').hidden = true;
     $('#declaracao-final-campo').hidden = true;
+    $('#declaracao-filtro-campo').hidden = true;
     if (transferida) {
       // Transferido: tipo Transferência já vem selecionado e a situação vem
       // marcada em "Cursou"; os outros radios (Matriculado, Matriculado e
@@ -1332,11 +1333,93 @@
     $('#declaracao-situacao-opcoes').innerHTML = '';
     $('#declaracao-situacao-campo').hidden = true;
     $('#declaracao-final-campo').hidden = true;
+    $('#declaracao-filtro-campo').hidden = true;
     abrirModal('#modal-declaracao');
     $('#declaracao-tipo').focus();
   }
 
+  // Aviso pós-download de um ZIP de declarações: lê os cabeçalhos
+  // X-Declaracoes-* e soma omissões/motivos (usado pelo lote do Diário e
+  // pelas declarações de conclusão do 5º ano).
+  function avisarZipDeclaracoes(resposta) {
+    const total = resposta.headers.get('x-declaracoes-total') || '0';
+    const omitidos = Number(resposta.headers.get('x-declaracoes-omitidos') || 0);
+    let mensagem = `${total} declaração(ões) gerada(s) no ZIP.`;
+    if (omitidos > 0) {
+      let motivos = [];
+      try {
+        motivos = JSON.parse(
+          decodeURIComponent(resposta.headers.get('x-declaracoes-motivos') || '[]')
+        );
+      } catch { motivos = []; }
+      const detalhe = motivos.length ? ` ${motivos.join(' | ')}` : '';
+      mensagem += ` ${omitidos} aluno(s) omitido(s).${detalhe}`;
+    }
+    notificar(mensagem, 'sucesso');
+  }
+
   $('#btn-declaracoes-lote').addEventListener('click', abrirDeclaracaoLote);
+
+  // Declarações de conclusão do 5º ano (turma FECHADA de 5º ano): sempre
+  // Transferência com a situação "Cursou" — a situação final de cada aluno vem
+  // do registro do fechar o ano. O combo filtra quais resultados finais entram
+  // no ZIP ("Todos os resultados" = turma inteira).
+  function abrirDeclaracaoConclusao() {
+    const turmaId = estado.fecharAno.turmaId;
+    const dados = estado.fecharAno.dados;
+    if (!turmaId || !dados) {
+      notificar('Selecione a turma de 5º ano para gerar as declarações de conclusão.', 'erro');
+      return;
+    }
+    declaracaoAtual = { conclusao: true, turmaId };
+    const t = dados.turma;
+    $('#declaracao-titulo').textContent = 'Declarações de conclusão do 5º ano (.zip)';
+    $('#declaracao-submit').textContent = 'Baixar ZIP';
+    $('#declaracao-resumo').innerHTML = [
+      `<p><span class="rotulo">Turma</span> <span class="valor">${esc(t.sigla)}</span></p>`,
+      `<p><span class="rotulo">Série</span> <span class="valor">${esc(t.ano_escolaridade)}</span></p>`,
+      `<p><span class="rotulo">Ano letivo</span> <span class="valor">${esc(String(t.ano_letivo))}</span></p>`,
+      '<p><span class="rotulo">Tipo</span> <span class="valor">' +
+        'Transferência — os concluintes deixam o quadro da Unidade Escolar</span></p>',
+      '<p><span class="rotulo">Situação do aluno</span> <span class="valor">Cursou</span></p>',
+      `<p><span class="rotulo">Alunos na turma</span> <span class="valor">${(dados.alunos || []).length}</span></p>`,
+    ].join('');
+
+    const form = $('#form-declaracao');
+    limparErros(form);
+    form.reset();
+
+    // Tipo e situação travados nos valores da conclusão (transferência + cursou);
+    // os demais campos ficam por conta do servidor (situação final do aluno).
+    $('#declaracao-tipo').innerHTML = '<option value="transferencia" selected>Transferência</option>';
+    $('#declaracao-situacao-opcoes').innerHTML =
+      '<label class="opcao"><input type="radio" name="declaracao_situacao" value="cursou" checked> Cursou</label>';
+    $('#declaracao-situacao-campo').hidden = false;
+    $('#declaracao-final-campo').hidden = true;
+    $('#declaracao-filtro-final').innerHTML = [
+      '<option value="">Todos os resultados</option>',
+      ...(dados.opcoes || []).map((o) => `<option value="${o.valor}">${esc(o.rotulo)}</option>`),
+    ].join('');
+    $('#declaracao-filtro-campo').hidden = false;
+
+    abrirModal('#modal-declaracao');
+    $('#declaracao-filtro-final').focus();
+  }
+
+  $('#btn-declaracoes-conclusao').addEventListener('click', abrirDeclaracaoConclusao);
+
+  // Declaração de conclusão de UM aluno (botão da linha do Fechar ano):
+  // download direto, sem modal.
+  $('#corpo-fechar').addEventListener('click', (evento) => {
+    const botao = evento.target.closest('[data-declaracao-conclusao]');
+    if (!botao) return;
+    baixarDocumento(
+      `/api/diario/turmas/${estado.fecharAno.turmaId}/declaracoes-conclusao` +
+      `?matricula_id=${encodeURIComponent(botao.dataset.declaracaoConclusao)}`,
+      'Não foi possível gerar a declaração de conclusão.',
+      'Declaração de conclusão gerada.'
+    );
+  });
 
   $('#declaracao-tipo').addEventListener('change', () => {
     const tipo = $('#declaracao-tipo').value;
@@ -1372,7 +1455,9 @@
       notificar('Selecione a situação do aluno.', 'erro');
       return;
     }
-    if (situacao === 'cursou') {
+    // Na conclusão do 5º ano a situação final NÃO é escolha do usuário (vem
+    // do fechar o ano no servidor) — só os demais modais validam o rádio.
+    if (situacao === 'cursou' && !declaracaoAtual.conclusao) {
       const final = form.elements.declaracao_final?.value || '';
       if (!final) {
         notificar('Selecione a situação final do aluno.', 'erro');
@@ -1392,22 +1477,23 @@
         `/api/diario/turmas/${declaracaoAtual.turmaId}/declaracoes?${parametrosLote}`,
         'Não foi possível gerar as declarações em lote.',
         'Declarações geradas.',
-        (resposta) => {
-          const total = resposta.headers.get('x-declaracoes-total') || '0';
-          const omitidos = Number(resposta.headers.get('x-declaracoes-omitidos') || 0);
-          let mensagem = `${total} declaração(ões) gerada(s) no ZIP.`;
-          if (omitidos > 0) {
-            let motivos = [];
-            try {
-              motivos = JSON.parse(
-                decodeURIComponent(resposta.headers.get('x-declaracoes-motivos') || '[]')
-              );
-            } catch { motivos = []; }
-            const detalhe = motivos.length ? ` ${motivos.join(' | ')}` : '';
-            mensagem += ` ${omitidos} aluno(s) omitido(s).${detalhe}`;
-          }
-          notificar(mensagem, 'sucesso');
-        }
+        avisarZipDeclaracoes
+      );
+      if (ok) fecharModal($('#modal-declaracao'));
+      return;
+    }
+
+    // Conclusão do 5º ano: o modal já vem travado em Transferência + Cursou e
+    // a situação final de cada aluno vem do servidor (fechar o ano).
+    if (declaracaoAtual.conclusao) {
+      const filtro = form.elements.declaracao_filtro_final?.value || '';
+      const parametrosConclusao = new URLSearchParams();
+      if (filtro) parametrosConclusao.set('situacao_final', filtro);
+      const ok = await baixarDocumento(
+        `/api/diario/turmas/${declaracaoAtual.turmaId}/declaracoes-conclusao?${parametrosConclusao}`,
+        'Não foi possível gerar as declarações de conclusão.',
+        'Declarações de conclusão geradas.',
+        avisarZipDeclaracoes
       );
       if (ok) fecharModal($('#modal-declaracao'));
       return;
@@ -4103,6 +4189,10 @@
         '(<b>Transferido</b> fixado nos alunos transferidos, que não pode ser alterado; ' +
         `<b>${esc(rotuloPadrao)}</b> nos demais, que você pode mudar) — ajuste o que precisar e feche a turma.`;
 
+    // Declarações de conclusão: só para turma fechada de 5º ano (a coluna do
+    // botão acompanha, para não sobrar uma coluna vazia nas demais turmas).
+    const conclusaoTurma = fechada && t.ano_escolaridade === '5º ano';
+
     $('#corpo-fechar').innerHTML = alunos.map((a) => {
       const transferido = a.status === 'transferido_intercampus' || a.status === 'transferido_externo';
       // Situação gravada (reabertura) vale para quem pode escolher; o
@@ -4120,10 +4210,16 @@
             ${opcoes.map((o) => `<option value="${o.valor}"${valor === o.valor ? ' selected' : ''}>${esc(o.rotulo)}</option>`).join('')}
           </select>
         </td>
+        <td${conclusaoTurma ? '' : ' hidden'}>
+          <button type="button" class="btn" data-declaracao-conclusao="${a.matricula_id}"
+                  title="Declaração de conclusão do 5º ano (Transferência, situação Cursou)">Gerar</button>
+        </td>
       </tr>`;
     }).join('');
     $('#vazio-fechar').hidden = alunos.length !== 0;
     $('#btn-fechar-turma').hidden = fechada;
+    $('#btn-declaracoes-conclusao').hidden = !conclusaoTurma;
+    $('#fechar-th-declaracao').hidden = !conclusaoTurma;
   }
 
   async function salvarFecharAno() {

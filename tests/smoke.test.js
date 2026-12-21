@@ -4920,6 +4920,171 @@ test('declaracoes em lote da turma: ZIP com .docx por aluno e omissoes com motiv
   }
 });
 
+// XML do word/document.xml de um .docx recebido em Buffer (descomprime o
+// deflate da entrada) — usado para assertar o conteúdo das declarações.
+function xmlDocxTeste(buffer) {
+  const zlib = require('node:zlib');
+  const doc = lerZipTeste(buffer).find((i) => i.nome === 'word/document.xml');
+  assert.ok(doc, 'o .docx gerado tem word/document.xml');
+  return (doc.metodo === 8 ? zlib.inflateRawSync(doc.dados) : doc.dados).toString('utf8');
+}
+
+test('declaracoes de conclusao do 5o ano: so com a turma fechada, individual e em lote filtrado', async () => {
+  const admin = new Cliente(base);
+  await admin.login('admin', 'admin123');
+  const ano = new Date().getFullYear();
+
+  const turma = await admin.enviar('POST', '/api/turmas', turmaCadastro({ sigla: 'CONC-01' }));
+  assert.equal(turma.status, 201, JSON.stringify(turma.json));
+  const turmaId = turma.json.id;
+  const outra = await admin.enviar('POST', '/api/turmas',
+    turmaCadastro({ sigla: 'CONC-02', ano_escolaridade: '4º ano' }));
+  assert.equal(outra.status, 201, JSON.stringify(outra.json));
+
+  const alunos = [];
+  const matriculas = [];
+  try {
+    // 4 alunos de 5º ano com resultados finais distintos: 2 aprovados, 1
+    // reclassificado (reprovado por frequência) e 1 que deixou de frequentar.
+    const finais = ['aprovado', 'aprovado', 'reprovado_freq_reclassificado', 'deixou_frequentar'];
+    for (const [i, situacao] of finais.entries()) {
+      const aluno = await admin.enviar('POST', '/api/alunos', alunoCadastro({
+        nome: `Conclusao Aluno ${String.fromCharCode(65 + i)}`,
+        cpf: cpfNovo(`94100000${i}`), filiacao1_cpf: '',
+      }));
+      assert.equal(aluno.status, 201, JSON.stringify(aluno.json));
+      alunos.push(aluno.json.id);
+
+      const m = await admin.enviar('POST', '/api/matriculas', {
+        aluno_id: aluno.json.id, turma_id: turmaId, data_inicio: `${ano}-02-10`,
+      });
+      assert.equal(m.status, 201, JSON.stringify(m.json));
+      matriculas.push(m.json.id);
+    }
+
+    // 4º ano com um aluno, já fechado — serve para o 400 de série errada.
+    const outro = await admin.enviar('POST', '/api/alunos', alunoCadastro({
+      nome: 'Conclusao Aluno Quatro', cpf: cpfNovo('941000004'), filiacao1_cpf: '',
+    }));
+    assert.equal(outro.status, 201, JSON.stringify(outro.json));
+    alunos.push(outro.json.id);
+    const mOutro = await admin.enviar('POST', '/api/matriculas', {
+      aluno_id: outro.json.id, turma_id: outra.json.id, data_inicio: `${ano}-02-10`,
+    });
+    assert.equal(mOutro.status, 201, JSON.stringify(mOutro.json));
+    const fechaOutra = await admin.enviar('POST', '/api/encerramento/fechar', {
+      turma_id: outra.json.id, situacoes: { [mOutro.json.id]: 'aprovado' },
+    });
+    assert.equal(fechaOutra.status, 200, JSON.stringify(fechaOutra.json));
+
+    const rota = `/api/diario/turmas/${turmaId}/declaracoes-conclusao`;
+
+    // ---- Turma ABERTA: nada de declaração de conclusão (nem lote nem individual).
+    const aberta = await admin.enviar('GET', rota);
+    assert.equal(aberta.status, 409, JSON.stringify(aberta.json));
+    assert.match(aberta.json.erro, /Feche o ano letivo/);
+    const abertaIndividual = await admin.enviar('GET', `${rota}?matricula_id=${matriculas[0]}`);
+    assert.equal(abertaIndividual.status, 409);
+
+    // ---- Série errada (4º ano já fechado): 400.
+    const serieErrada = await admin.enviar('GET',
+      `/api/diario/turmas/${outra.json.id}/declaracoes-conclusao`);
+    assert.equal(serieErrada.status, 400, JSON.stringify(serieErrada.json));
+    assert.match(serieErrada.json.erro, /5º ano/);
+
+    // ---- Fecha o 5º ano com uma situação final por aluno.
+    const situacoes = {};
+    matriculas.forEach((id, i) => { situacoes[id] = finais[i]; });
+    const fechada = await admin.enviar('POST', '/api/encerramento/fechar', {
+      turma_id: turmaId, situacoes,
+    });
+    assert.equal(fechada.status, 200, JSON.stringify(fechada.json));
+
+    // ---- Filtro: valor inventado e valor válido só da Educação Infantil.
+    const filtroRuim = await admin.enviar('GET', `${rota}?situacao_final=inventado`);
+    assert.equal(filtroRuim.status, 400, JSON.stringify(filtroRuim.json));
+    assert.match(filtroRuim.json.erro, /Situação final/);
+    const filtroEi = await admin.enviar('GET', `${rota}?situacao_final=continuidade`);
+    assert.equal(filtroEi.status, 400, 'continuidade é valor da EI, não do 5º ano');
+
+    // ---- Individual: .docx com Transferência + Cursou + matrícula no 6º ano.
+    const individual = await admin.enviar('GET',
+      `${rota}?matricula_id=${matriculas[0]}`, undefined, { binario: true });
+    assert.equal(individual.status, 200);
+    assert.match(individual.headers.get('content-type') || '', /wordprocessingml/);
+    assert.match(individual.headers.get('content-disposition') || '',
+      /filename="declaracao-escolar-conclusao-aluno-a\.docx"/);
+    const xmlA = xmlDocxTeste(individual.buffer);
+    assert.ok(xmlA.includes('Transferência'), 'FINALIDADE = Transferência');
+    assert.ok(xmlA.includes('6º Ano de Escolaridade'),
+      'aprovado do 5º ano é matriculado no 6º ano');
+
+    // Matrícula que não pertence à turma -> 409.
+    const alheia = await admin.enviar('GET', `${rota}?matricula_id=999999`);
+    assert.equal(alheia.status, 409, JSON.stringify(alheia.json));
+
+    // ---- Lote sem filtro: a turma inteira.
+    const lote = await admin.enviar('GET', rota, undefined, { binario: true });
+    assert.equal(lote.status, 200);
+    assert.match(lote.headers.get('content-type') || '', /zip/);
+    assert.match(lote.headers.get('content-disposition') || '',
+      new RegExp(`filename="declaracoes-conclusao-conc-01-${ano}\\.zip"`));
+    assert.equal(lote.headers.get('x-declaracoes-total'), '4');
+    assert.equal(lote.headers.get('x-declaracoes-omitidos'), '0');
+    const entradas = lerZipTeste(lote.buffer);
+    assert.equal(entradas.length, 4, 'um .docx por aluno');
+    for (const entrada of entradas) {
+      assert.match(entrada.nome, /^declaracao-escolar-conclusao-aluno-[a-d]\.docx$/);
+      assert.equal(entrada.crc, crc32Teste(entrada.dados), 'CRC-32 do central directory confere');
+      assert.ok(entrada.dados.toString('utf8').includes('word/document.xml'));
+    }
+
+    // ---- Lote filtrado por "aprovado": só A e B (ordem alfabética do Diário).
+    const aprovados = await admin.enviar('GET',
+      `${rota}?situacao_final=aprovado`, undefined, { binario: true });
+    assert.equal(aprovados.status, 200);
+    assert.equal(aprovados.headers.get('x-declaracoes-total'), '2');
+    assert.deepEqual(lerZipTeste(aprovados.buffer).map((e) => e.nome), [
+      'declaracao-escolar-conclusao-aluno-a.docx',
+      'declaracao-escolar-conclusao-aluno-b.docx',
+    ]);
+
+    // ---- Filtrado por reclassificado: prova o MAPA da situação final gravada
+    // (reprovado_freq_reclassificado -> reclassificado -> avança para o 6º).
+    const reclassificados = await admin.enviar('GET',
+      `${rota}?situacao_final=reprovado_freq_reclassificado`, undefined, { binario: true });
+    assert.equal(reclassificados.status, 200);
+    assert.equal(reclassificados.headers.get('x-declaracoes-total'), '1');
+    const xmlC = xmlDocxTeste(lerZipTeste(reclassificados.buffer)[0].dados);
+    assert.ok(xmlC.includes('6º Ano de Escolaridade'),
+      'reclassificado avança para o 6º (mapeamento aplicado)');
+
+    // ---- Filtrado por "deixou de frequentar": não avança de série.
+    const deixou = await admin.enviar('GET',
+      `${rota}?situacao_final=deixou_frequentar`, undefined, { binario: true });
+    assert.equal(deixou.status, 200);
+    assert.equal(deixou.headers.get('x-declaracoes-total'), '1');
+    const xmlD = xmlDocxTeste(lerZipTeste(deixou.buffer)[0].dados);
+    assert.ok(xmlD.includes('5º Ano de Escolaridade'), 'quem deixou continua no 5º');
+    assert.ok(!xmlD.includes('6º Ano de Escolaridade'), 'e não vai para o 6º');
+
+    // ---- Filtro sem ninguém: 400 com motivo.
+    const vazio = await admin.enviar('GET', `${rota}?situacao_final=reprovado`);
+    assert.equal(vazio.status, 400, JSON.stringify(vazio.json));
+    assert.match(vazio.json.erro, /Nenhuma declaração de conclusão/);
+    assert.deepEqual(vazio.json.motivos, [
+      { motivo: 'Nenhum aluno com esta situação final.', quantidade: 0 },
+    ]);
+  } finally {
+    for (const id of [turma.json.id, outra.json.id]) {
+      await admin.enviar('DELETE', `/api/turmas/${id}`, { confirmar: true });
+    }
+    for (const id of alunos) {
+      await admin.enviar('DELETE', `/api/alunos/${id}`, { confirmar: true });
+    }
+  }
+});
+
 test('painel inicial de pendencias: pedidos, devendo e renovacao do ano', async () => {
   const admin = new Cliente(base);
   await admin.login('admin', 'admin123');

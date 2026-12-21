@@ -213,6 +213,7 @@ Aba **Devendo Histórico**: alunos que ficaram com um histórico em pendência (
   - *Educação Infantil (Grupos 1–3 e Pré 1–2):* **Sem movimentação**, Transferido, Deixou de frequentar. **Sem movimentação** = o aluno não repete: no ano letivo seguinte ele avança para o período seguinte (Grupo 1 → Grupo 2 → Grupo 3 → Pré 1 → Pré 2 → 1º ano) — é o padrão da etapa e a sugestão de destino da migração segue a mesma cadeia.
   - **Padrões:** o aluno **transferido** já aparece com **Transferido** e a combo fica **travada** (situação que não é escolha do usuário — a matrícula transferida não admite outra); os demais alunos começam em **Aprovado** (em **1º e 2º ano**, em **Continuidade de estudos**; na Educação Infantil, que não tem essa opção, em **Sem movimentação**) e **podem mudar** à vontade. Um cabeçalho na tela explica os casos.
   - Se faltar alguma situação, o sistema lista os alunos faltantes e **não fecha**. Turma fechada **congela as matrículas** (não deixa matricular, transferir nem remover).
+  - **Declarações de conclusão do 5º ano** *(somente turma fechada de 5º ano)*: com a turma fechada aparecem o botão **Declarações de conclusão (.zip)** e a coluna **Declaração** da tabela (um botão **Gerar** por aluno). Serve para os **concluintes que deixam o quadro da Unidade Escolar** — todos os alunos aprovados para o 6º ano em outra escola. A declaração é sempre **Transferência**, com a situação marcada em **Cursou** e o **ano letivo da turma**; os demais campos vêm do **resultado final registrado no fechar o ano** (Aprovado/Reclassificado avançam para o **6º Ano de Escolaridade**; Reprovado/Deixou ficam no 5º). **Individual:** o **Gerar** da linha baixa o `.docx` direto. **Em lote:** o botão abre a modal já travada em Transferência + Cursou com o combo **Filtrar por resultado final** (*Todos os resultados* = turma inteira, ou um resultado específico) e baixa `declaracoes-conclusao-<turma>-<ano>.zip`, com o aviso "*X declaração(ões) gerada(s) no ZIP*". Os demais séries **não têm** esse botão (a rota recusa com 400/409).
 - **Reabrir ano letivo:** escolha a turma fechada e confirme na janela de confirmação — as situações já registradas ficam **preservadas** e liberadas para alteração; ao fechar de novo pela tela de Fechar, elas são atualizadas.
 - **Regra do próximo ano:** enquanto houver turma aberta ou aluno sem situação final no ano anterior, **o sistema não deixa criar turmas no ano seguinte** nem virar o período na Administração (avisa quais turmas/alunos faltam).
 - **Migrar alunos (novo ano letivo)** — *somente administrador*: depois de fechar o ano e cadastrar as turmas do novo ano, esta tela migra os alunos em lote:
@@ -247,6 +248,7 @@ Escolha um **modelo pronto** (Matrículas Pós-Censo, Quadro de Turmas, Mapa de 
 - **Ficha de Matrícula:** no **Diário**, junto às ações do aluno — preenche o formulário oficial com os dados do aluno e baixa o `.docx`. No fluxo de **enturmação imediata** (aluno novo, seção 4.9) a mesma ficha sai **em PDF** (convertida pelo Microsoft Word do servidor, com fallback para `.docx`).
 - **Declaração Escolar:** na visualização do aluno (**Ver aluno**), botão **Gerar Declaração** — tipos *Comprovação de Escolaridade* e *Transferência*, com situação e situação final; o sistema valida o que combinam com a situação da matrícula, preenche o modelo oficial e baixa o `.docx`. Para o **aluno transferido** o tipo já vem fixado em *Transferência* e a situação vem marcada em *Cursou*, mas **Matriculado** e **Matriculado e Frequentando** também podem ser escolhidos. Só aparece para aluno com matrícula. Também pode ser emitida pela tela **Emitir declaração** do menu (ou pelo atalho do **Início**): busque o aluno e clique em **Gerar Declaração**.
 - **Declarações em lote (ZIP):** no **Diário**, botão **Declarações em lote (.zip)** gera **um `.docx` por aluno da turma**, empacotado em `declaracoes-<turma>-<ano>.zip`. A modal é a mesma da declaração única (título *Declarações da turma (.zip)*, botão **Baixar ZIP**), mas **os dois tipos ficam disponíveis** — o servidor decide aluno a aluno: **transferido só sai na Transferência** e **não transferido só sai na Comprovação de Escolaridade**. Quem não cabe é **omitido com motivo**, e o aviso pós-download informa "*X declaração(ões) gerada(s) no ZIP*" e "*Y aluno(s) omitido(s)*" com o motivo de cada grupo. Se **ninguém** gerar, nada é baixado: aparece o erro com os motivos agrupados ("*N× motivo*").
+- **Declarações de conclusão do 5º ano (ZIP):** na tela **Fechar ano letivo**, só depois que a turma de 5º ano estiver **fechada** — Transferência + Cursou automáticas, filtradas pelo resultado final (seção 4.10).
 
 ### 4.13 Administração (somente administrador)
 
@@ -432,8 +434,8 @@ historico-escolar/
 │  └─ utils/            # cpf, data, texto, senha, arquivos, csv, dependências
 ├─ public/              # interface (index.html, js/app.js, css/styles.css)
 ├─ tests/
-│  ├─ smoke.test.js     # testes de API (88)
-│  └─ e2e/              # testes de interface Playwright (51, um arquivo por módulo)
+│  ├─ smoke.test.js     # testes de API (89)
+│  └─ e2e/              # testes de interface Playwright (52, um arquivo por módulo)
 ├─ instalador/          # script do instalador + atalhos .vbs
 ├─ data/                # BANCO (não versionar)
 └─ pdfs/                # PDFs dos alunos (não versionar)
@@ -442,13 +444,13 @@ historico-escolar/
 ### 9.6 Testes
 
 ```bat
-node --test tests/smoke.test.js   # testes de API (88)
-npx playwright test               # testes de interface (51; usa a porta 3100)
+node --test tests/smoke.test.js   # testes de API (89)
+npx playwright test               # testes de interface (52; usa a porta 3100)
 ```
 
 - Na primeira vez, instalar o navegador dos testes: `npx playwright install chromium`.
 - `npm test` roda a descoberta padrão do Node (`node --test`).
-- Cobrem: login/permissões, pedidos e regra de datas, cadastros (**incluindo o rádio Mãe/Pai/Outro do responsável, que copia a filiação e move o foco**), **importação e exportação CSV** (round-trip), matrículas e lote, diário, **declarações em lote (ZIP)**, transferências/retornos, pós-censo, alocação de professores, documentos em Word (ficha e declaração), relatórios (prévia e PDF, **alunos por turma com filtro em combo e agrupamento sem colapso de linhas**), **encerramento do ano letivo** (inclui a opção **Reprovado por frequência - Reclassificado**, a **recriação do CHECK do banco antigo preservando as situações já gravadas** e o rótulo **Continuidade de estudos do aluno aprovado em 1º e 2º ano**), **migração em lote para o novo ano**, **painel inicial de pendências** (incluindo os **atalhos de emitir declaração, novo aluno, gerar ficha de matrícula e transferir aluno**), **atualização sem perder dados** (contrato de empacotamento do instalador + reabertura do banco) e a **pré-checagem da compilação do instalador** (node_modules e node.exe) e o rodapé **Sobre** e o **cursor automático na caixa de busca ao abrir as telas com lista** (12 telas).
+- Cobrem: login/permissões, pedidos e regra de datas, cadastros (**incluindo o rádio Mãe/Pai/Outro do responsável, que copia a filiação e move o foco**), **importação e exportação CSV** (round-trip), matrículas e lote, diário, **declarações em lote (ZIP)**, **declarações de conclusão do 5º ano (só turma fechada, individual e em lote filtrado pelo resultado final)**, transferências/retornos, pós-censo, alocação de professores, documentos em Word (ficha e declaração), relatórios (prévia e PDF, **alunos por turma com filtro em combo e agrupamento sem colapso de linhas**), **encerramento do ano letivo** (inclui a opção **Reprovado por frequência - Reclassificado**, a **recriação do CHECK do banco antigo preservando as situações já gravadas** e o rótulo **Continuidade de estudos do aluno aprovado em 1º e 2º ano**), **migração em lote para o novo ano**, **painel inicial de pendências** (incluindo os **atalhos de emitir declaração, novo aluno, gerar ficha de matrícula e transferir aluno**), **atualização sem perder dados** (contrato de empacotamento do instalador + reabertura do banco) e a **pré-checagem da compilação do instalador** (node_modules e node.exe) e o rodapé **Sobre** e o **cursor automático na caixa de busca ao abrir as telas com lista** (12 telas).
 - Os testes de interface sobem o próprio servidor E2E em `localhost:3100` com banco temporário — deixe a porta 3100 livre.
 
 ---

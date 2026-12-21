@@ -5,12 +5,15 @@ const SIGLA_FECHA = 'ENC-01';
 const SIGLA_REABRE = 'ENC-02';
 const SIGLA_EI = 'ENC-EI-E2E';
 const SIGLA_1ANO = 'ENC-1ANO';
+const SIGLA_CONC = 'ENC-CONC';
 const NOME_A = 'Aluno Encerramento A E2E';
 const NOME_B = 'Aluno Encerramento B E2E';
 const NOME_C = 'Aluno Encerramento C E2E';
 const NOME_D = 'Aluno Encerramento D E2E';
 const NOME_E = 'Aluno Encerramento E E2E';
 const NOME_F = 'Aluno Encerramento F E2E';
+const NOME_G = 'Aluno Conclusao G E2E';
+const NOME_H = 'Aluno Conclusao H E2E';
 
 // CPF novo e válido (dígitos verificadores calculados).
 function cpfNovo(base9) {
@@ -79,12 +82,12 @@ test.afterAll(async ({ browser }) => {
   const context = await browser.newContext();
   try {
     const csrf = await apiLogin(context);
-    for (const sigla of [SIGLA_FECHA, SIGLA_REABRE, SIGLA_EI, SIGLA_1ANO]) {
+    for (const sigla of [SIGLA_FECHA, SIGLA_REABRE, SIGLA_EI, SIGLA_1ANO, SIGLA_CONC]) {
       for (const t of await acharItens(context, '/api/turmas', sigla)) {
         await apiDelete(context, csrf, `/api/turmas/${t.id}`);
       }
     }
-    for (const nome of [NOME_A, NOME_B, NOME_C, NOME_D, NOME_E, NOME_F]) {
+    for (const nome of [NOME_A, NOME_B, NOME_C, NOME_D, NOME_E, NOME_F, NOME_G, NOME_H]) {
       for (const a of await acharItens(context, '/api/alunos', nome)) {
         await apiDelete(context, csrf, `/api/alunos/${a.id}`);
       }
@@ -290,4 +293,101 @@ test('fechar ano letivo: 1º e 2º ano escrevem "Continuidade de estudos" para o
     hasText: 'fechada com 1 situação(ões) final(is) registrada(s).',
   }).last()).toBeVisible();
   await expect(select).toBeDisabled();
+});
+
+test('declarações de conclusão do 5º ano: só com turma fechada, individual e em lote filtrado', async ({ page, context }) => {
+  const csrf = await apiLogin(context);
+  const ano = new Date().getFullYear();
+  await semearTurma(context, csrf, SIGLA_CONC, '5º ano', [
+    { nome: NOME_G, cpf: cpfNovo('810000007') },
+    { nome: NOME_H, cpf: cpfNovo('810000008') },
+  ]);
+
+  await page.goto('/');
+  await expect(page.locator('#tela-app')).toBeVisible();
+  await page.click('.aba[data-painel="fechar-ano"]');
+  await expect(page.locator('#fechar-ano-letivo')).toHaveValue(String(ano));
+
+  // ---- Turma ABERTA de 5º ano: nada de conclusão (botão, coluna e botões
+  // por linha escondidos) — a declaração só existe depois do fechamento.
+  await page.selectOption('#fechar-turma', { label: `${SIGLA_CONC} — 5º ano · Manhã` });
+  await expect(page.locator('#corpo-fechar tr')).toHaveCount(2);
+  await expect(page.locator('#btn-declaracoes-conclusao')).toBeHidden();
+  await expect(page.locator('#fechar-th-declaracao')).toBeHidden();
+  await expect(page.locator('#corpo-fechar [data-declaracao-conclusao]').first()).toBeHidden();
+
+  // ---- Escopo de série: a turma de 1º ano (fechada no teste anterior) não é
+  // 5º ano, então continua sem a declaração de conclusão.
+  await page.selectOption('#fechar-turma', { label: `${SIGLA_1ANO} — 1º ano · Manhã · fechada` });
+  await expect(page.locator('#btn-declaracoes-conclusao')).toBeHidden();
+  await expect(page.locator('#fechar-th-declaracao')).toBeHidden();
+
+  // ---- Fecha a turma de 5º ano: G aprovado, H reprovado por frequência
+  // (reclassificado) — os dois com resultado final distinto para o filtro.
+  await page.selectOption('#fechar-turma', { label: `${SIGLA_CONC} — 5º ano · Manhã` });
+  await page.selectOption('#corpo-fechar tr:nth-child(1) .situacao-final', 'aprovado');
+  await page.selectOption('#corpo-fechar tr:nth-child(2) .situacao-final', 'reprovado_freq_reclassificado');
+  await page.click('#btn-fechar-turma');
+  await expect(page.locator('#notificacoes .aviso.sucesso', {
+    hasText: 'fechada com 2 situação(ões) final(is) registrada(s).',
+  }).last()).toBeVisible();
+
+  // Turma fechada de 5º ano: botão + coluna aparecem, com um "Gerar" por aluno.
+  await expect(page.locator('#btn-declaracoes-conclusao')).toBeVisible();
+  await expect(page.locator('#fechar-th-declaracao')).toBeVisible();
+  await expect(page.locator('#corpo-fechar [data-declaracao-conclusao]')).toHaveCount(2);
+  await expect(page.locator('#corpo-fechar [data-declaracao-conclusao]').first()).toBeVisible();
+
+  // ---- Individual: download direto pela linha, sem abrir modal.
+  const [individual] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#corpo-fechar tr:nth-child(1) [data-declaracao-conclusao]').click(),
+  ]);
+  expect(individual.suggestedFilename())
+    .toMatch(/^declaracao-escolar-aluno-conclusao-g-e2e\.docx$/);
+  await expect(page.locator('#notificacoes .aviso.sucesso').last())
+    .toContainText('Declaração de conclusão gerada.');
+
+  // ---- Lote: modal travada em Transferência + Cursou, com o filtro de
+  // resultado final (o campo não existe nos demais modais de declaração).
+  await page.click('#btn-declaracoes-conclusao');
+  await expect(page.locator('#modal-declaracao')).toBeVisible();
+  await expect(page.locator('#declaracao-titulo'))
+    .toHaveText('Declarações de conclusão do 5º ano (.zip)');
+  await expect(page.locator('#declaracao-submit')).toHaveText('Baixar ZIP');
+  await expect(page.locator('#declaracao-resumo')).toContainText(SIGLA_CONC);
+  await expect(page.locator('#declaracao-resumo')).toContainText('5º ano');
+  await expect(page.locator('#declaracao-resumo')).toContainText('Transferência');
+  await expect(page.locator('#declaracao-resumo')).toContainText('Cursou');
+  await expect(page.locator('#declaracao-tipo')).toHaveValue('transferencia');
+  await expect(page.locator('input[name="declaracao_situacao"][value="cursou"]')).toBeChecked();
+  await expect(page.locator('#declaracao-final-campo')).toBeHidden();
+  await expect(page.locator('#declaracao-filtro-campo')).toBeVisible();
+  await expect(page.locator('#declaracao-filtro-final')).toHaveValue('');
+  await expect(page.locator('#declaracao-filtro-final option')).toHaveCount(7);
+
+  // Sem filtro: a turma inteira (os 2 alunos) vira o ZIP.
+  const [zip1] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#declaracao-submit'),
+  ]);
+  expect(zip1.suggestedFilename())
+    .toMatch(new RegExp(`^declaracoes-conclusao-enc-conc-${ano}\\.zip$`));
+  await expect(page.locator('#modal-declaracao')).toBeHidden();
+  await expect(page.locator('#notificacoes .aviso.sucesso').last())
+    .toContainText('2 declaração(ões) gerada(s) no ZIP.');
+
+  // ---- Filtrando por "Aprovado": só o aluno G entra no segundo ZIP.
+  await page.click('#btn-declaracoes-conclusao');
+  await expect(page.locator('#modal-declaracao')).toBeVisible();
+  await page.selectOption('#declaracao-filtro-final', 'aprovado');
+  const [zip2] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#declaracao-submit'),
+  ]);
+  expect(zip2.suggestedFilename())
+    .toMatch(new RegExp(`^declaracoes-conclusao-enc-conc-${ano}\\.zip$`));
+  await expect(page.locator('#modal-declaracao')).toBeHidden();
+  await expect(page.locator('#notificacoes .aviso.sucesso').last())
+    .toContainText('1 declaração(ões) gerada(s) no ZIP.');
 });

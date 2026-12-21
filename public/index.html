@@ -511,6 +511,7 @@
               <tr>
                 <th>Aluno</th>
                 <th>Situação final</th>
+                <th id="fechar-th-declaracao" hidden>Declaração</th>
               </tr>
             </thead>
             <tbody id="corpo-fechar"></tbody>
@@ -519,6 +520,10 @@
         <p class="vazio" id="vazio-fechar" hidden>Nenhum aluno matriculado nesta turma.</p>
         <div class="barra">
           <button type="button" class="btn primario" id="btn-fechar-turma">Fechar turma</button>
+          <button type="button" class="btn" id="btn-declaracoes-conclusao" hidden
+                  title="Declaração de conclusão do 5º ano: Transferência com a situação Cursou.">
+            Declarações de conclusão (.zip)
+          </button>
         </div>
       </div>
     </section>
@@ -2272,6 +2277,16 @@
           <span>Ano Letivo *</span>
           <select id="declaracao-ano" name="ano_letivo"></select>
         </label>
+      </div>
+      <div class="campo" id="declaracao-filtro-campo" hidden>
+        <span>Filtrar por resultado final</span>
+        <select id="declaracao-filtro-final" name="declaracao_filtro_final">
+          <option value="">Todos os resultados</option>
+        </select>
+        <small class="ajuda">
+          Só entram no ZIP os alunos cuja situação final registrada no fechar o ano
+          for a escolhida (ou todos, se manter "Todos os resultados").
+        </small>
       </div>
       <div class="rodape">
         <button type="button" class="btn" data-fechar>Cancelar</button>
