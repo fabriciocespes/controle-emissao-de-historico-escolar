@@ -3940,6 +3940,51 @@ test('encerramento do ano letivo: situações da Educação Infantil e regra do 
   }
 });
 
+test('encerramento do ano letivo: 1º e 2º ano escrevem "Continuidade de estudos" para o aprovado', async () => {
+  const admin = new Cliente(base);
+  await admin.login('admin', 'admin123');
+
+  const criadas = [];
+  try {
+    // 1º e 2º ano: só o RÓTULO de `aprovado` muda — os valores (e o CHECK de
+    // situacoes_finais) ficam idênticos aos das demais séries.
+    for (const [i, serie] of ['1º ano', '2º ano'].entries()) {
+      const turma = await admin.enviar('POST', '/api/turmas', turmaCadastro({
+        sigla: `ENC-C${i + 1}`, ano_escolaridade: serie, tipo_turma: null,
+      }));
+      assert.equal(turma.status, 201, JSON.stringify(turma.json));
+      criadas.push(turma.json.id);
+
+      const consulta = await admin.enviar('GET', `/api/encerramento?turma_id=${turma.json.id}`);
+      assert.equal(consulta.status, 200, JSON.stringify(consulta.json));
+      assert.deepEqual(
+        consulta.json.opcoes.map((o) => o.valor),
+        ['aprovado', 'reprovado', 'reprovado_freq', 'reprovado_freq_reclassificado',
+          'deixou_frequentar', 'transferido'],
+        `${serie}: conjunto de valores intacto (sem recriar o CHECK)`
+      );
+      assert.equal(consulta.json.opcoes[0].rotulo, 'Continuidade de estudos', serie);
+      assert.equal(
+        consulta.json.opcoes.find((o) => o.valor === 'reprovado').rotulo,
+        'Reprovado',
+        `${serie}: só aprovado foi renomeado`
+      );
+    }
+
+    // 5º ano (demais séries do EF) continua "Aprovado".
+    const quinta = await admin.enviar('POST', '/api/turmas', turmaCadastro({ sigla: 'ENC-C5' }));
+    assert.equal(quinta.status, 201, JSON.stringify(quinta.json));
+    criadas.push(quinta.json.id);
+    const consulta = await admin.enviar('GET', `/api/encerramento?turma_id=${quinta.json.id}`);
+    assert.equal(consulta.status, 200, JSON.stringify(consulta.json));
+    assert.equal(consulta.json.opcoes[0].rotulo, 'Aprovado', '5º ano mantém Aprovado');
+  } finally {
+    for (const id of criadas) {
+      await admin.enviar('DELETE', `/api/turmas/${id}`, { confirmar: true });
+    }
+  }
+});
+
 test('sobre: rodapé expõe nome, versão e informações técnicas só com sessão', async () => {
   const semSessao = new Cliente(base);
   const negado = await semSessao.enviar('GET', '/api/sobre');

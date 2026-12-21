@@ -4,11 +4,13 @@ const { apiLogin, apiPost, apiDelete, acharItens } = require('./ajudas');
 const SIGLA_FECHA = 'ENC-01';
 const SIGLA_REABRE = 'ENC-02';
 const SIGLA_EI = 'ENC-EI-E2E';
+const SIGLA_1ANO = 'ENC-1ANO';
 const NOME_A = 'Aluno Encerramento A E2E';
 const NOME_B = 'Aluno Encerramento B E2E';
 const NOME_C = 'Aluno Encerramento C E2E';
 const NOME_D = 'Aluno Encerramento D E2E';
 const NOME_E = 'Aluno Encerramento E E2E';
+const NOME_F = 'Aluno Encerramento F E2E';
 
 // CPF novo e válido (dígitos verificadores calculados).
 function cpfNovo(base9) {
@@ -77,12 +79,12 @@ test.afterAll(async ({ browser }) => {
   const context = await browser.newContext();
   try {
     const csrf = await apiLogin(context);
-    for (const sigla of [SIGLA_FECHA, SIGLA_REABRE, SIGLA_EI]) {
+    for (const sigla of [SIGLA_FECHA, SIGLA_REABRE, SIGLA_EI, SIGLA_1ANO]) {
       for (const t of await acharItens(context, '/api/turmas', sigla)) {
         await apiDelete(context, csrf, `/api/turmas/${t.id}`);
       }
     }
-    for (const nome of [NOME_A, NOME_B, NOME_C, NOME_D, NOME_E]) {
+    for (const nome of [NOME_A, NOME_B, NOME_C, NOME_D, NOME_E, NOME_F]) {
       for (const a of await acharItens(context, '/api/alunos', nome)) {
         await apiDelete(context, csrf, `/api/alunos/${a.id}`);
       }
@@ -245,6 +247,43 @@ test('fechar ano letivo: Educação Infantil começa em "Sem movimentação"', a
   await expect(select).toBeEnabled();
   await select.selectOption('deixou_frequentar');
   await expect(select).toHaveValue('deixou_frequentar');
+
+  await page.click('#btn-fechar-turma');
+  await expect(page.locator('#notificacoes .aviso.sucesso', {
+    hasText: 'fechada com 1 situação(ões) final(is) registrada(s).',
+  }).last()).toBeVisible();
+  await expect(select).toBeDisabled();
+});
+
+test('fechar ano letivo: 1º e 2º ano escrevem "Continuidade de estudos" para o aprovado', async ({ page, context }) => {
+  const csrf = await apiLogin(context);
+  await semearTurma(context, csrf, SIGLA_1ANO, '1º ano', [
+    { nome: NOME_F, cpf: cpfNovo('810000006') },
+  ], { tipo_turma: null });
+
+  await page.goto('/');
+  await expect(page.locator('#tela-app')).toBeVisible();
+  await page.click('.aba[data-painel="fechar-ano"]');
+  await expect(page.locator('#fechar-ano-letivo')).toHaveValue(String(new Date().getFullYear()));
+
+  // Regressão de escopo: a turma de 5º ano (fechada no 1º teste) continua
+  // com o rótulo antigo "Aprovado" — a troca é só de 1º e 2º ano.
+  await page.selectOption('#fechar-turma', { label: `${SIGLA_FECHA} — 5º ano · Manhã · fechada` });
+  await expect(page.locator('#corpo-fechar tr:nth-child(1) .situacao-final option[value="aprovado"]'))
+    .toHaveText('Aprovado');
+
+  // 1º ano: o VALOR continua `aprovado` (padrão selecionado), mas o termo
+  // exibido — opções, cabeçalho e fechamento — é "Continuidade de estudos".
+  await page.selectOption('#fechar-turma', { label: `${SIGLA_1ANO} — 1º ano · Manhã` });
+  await expect(page.locator('#corpo-fechar tr')).toHaveCount(1);
+  const select = page.locator('#corpo-fechar .situacao-final');
+  await expect(page.locator('#corpo-fechar .situacao-final option[value="aprovado"]'))
+    .toHaveText('Continuidade de estudos');
+  await expect(page.locator('#corpo-fechar .situacao-final option[value="reprovado"]'))
+    .toHaveText('Reprovado');
+  await expect(page.locator('#fechar-situacao-turma')).toContainText('Continuidade de estudos');
+  await expect(select).toHaveValue('aprovado');
+  await expect(select).toBeEnabled();
 
   await page.click('#btn-fechar-turma');
   await expect(page.locator('#notificacoes .aviso.sucesso', {

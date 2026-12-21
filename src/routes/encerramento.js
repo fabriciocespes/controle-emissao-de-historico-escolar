@@ -27,8 +27,19 @@ function erro(status, mensagem, campos) {
   return e;
 }
 
+// 1º e 2º ano de escolaridade: o termo do aluno aprovado é "Continuidade de
+// estudos" (avanço de série), não "Aprovado" — SÓ o rótulo muda, o valor
+// continua `aprovado` (validação, dados gravados e o CHECK de
+// situacoes_finais ficam intactos; a opção relida na Reabrir acompanha).
+const ANOS_CONTINUIDADE = new Set(['1º ano', '2º ano']);
+
 function situacoesPorEtapa(turma) {
-  return turma.matriz === 'Educação Infantil' ? SITUACOES_EI : SITUACOES_EF;
+  if (turma.matriz === 'Educação Infantil') return SITUACOES_EI;
+  if (ANOS_CONTINUIDADE.has(turma.ano_escolaridade)) {
+    return SITUACOES_EF.map(([valor, rotulo]) =>
+      (valor === 'aprovado' ? [valor, 'Continuidade de estudos'] : [valor, rotulo]));
+  }
+  return SITUACOES_EF;
 }
 
 // Turma fechada congela as matrículas: matricular, transferir,

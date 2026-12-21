@@ -4256,7 +4256,14 @@
     continuidade: ['Sem movimentação', 'azul'],
   };
 
-  function pillSituacaoFinal(valor) {
+  // 1º e 2º ano: "Aprovado" se escreve "Continuidade de estudos" (mesmo rótulo
+  // da API em src/routes/encerramento.js — o valor continua `aprovado`).
+  const ANOS_CONTINUIDADE = new Set(['1º ano', '2º ano']);
+
+  function pillSituacaoFinal(valor, anoEscolaridade) {
+    if (valor === 'aprovado' && ANOS_CONTINUIDADE.has(anoEscolaridade)) {
+      return '<span class="pill verde">Continuidade de estudos</span>';
+    }
     const [rotulo, cor] = ROTULO_SITUACAO_FINAL[valor] || [valor, 'azul'];
     return `<span class="pill ${cor}">${esc(rotulo)}</span>`;
   }
@@ -4341,7 +4348,7 @@
         <td><input type="checkbox" class="migrar-aluno" data-matricula="${a.matricula_id}"
                    aria-label="Migrar ${esc(a.nome)}" ${a.ja_migrado ? 'disabled' : ''}></td>
         <td>${esc(a.nome)}</td>
-        <td>${a.situacao ? pillSituacaoFinal(a.situacao) : '<span class="secundario">não registrada</span>'}</td>
+        <td>${a.situacao ? pillSituacaoFinal(a.situacao, origem.ano_escolaridade) : '<span class="secundario">não registrada</span>'}</td>
         <td>${a.renovado
           ? '<span class="pill verde">Renovado</span>'
           : '<span class="pill ambar">Sem renovação</span>'}</td>
